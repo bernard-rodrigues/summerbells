@@ -83,6 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Sky (see sky.js) ---
     const sky = createSky(container);
+    const landscape = createLandscape(container);         // Parallax scenery (see landscape.js)
     // Debug: index.html?sky=12500 shows the sky as if the rabbit were 12500 higher
     const skyPreviewOffset = parseFloat(new URLSearchParams(location.search).get('sky')) || 0;
 
@@ -488,6 +489,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Sky (color, sun, moon, stars) follows the height; score color is inverted to stay readable
         const lightness = sky.update(height + skyPreviewOffset, now);
+        landscape.update(cameraY + skyPreviewOffset, height + skyPreviewOffset, lightness, now);
         score.style.color = `hsl(40, 100%, ${(100 - lightness).toFixed(2)}%)`;
 
         const heightText = `Height: ${state.maxHeight.toFixed(2)}`;

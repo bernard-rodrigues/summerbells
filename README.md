@@ -48,8 +48,33 @@ The background follows the frog's height (same unit as the "Height" score):
 | 10000 → 15000 | Stars appear, more and more as the frog climbs (slow parallax, twinkling) |
 | 12500+ | Occasional shooting stars, more frequent the higher it gets |
 
-To preview the sky without climbing that high, open `index.html?sky=12500`: the sky behaves
-as if the frog were 12500 higher than it is.
+To preview the sky and the landscape without climbing that high, open `index.html?sky=12500`:
+they behave as if the frog were 12500 higher than it is.
+
+## Landscape (`landscape.js`)
+A parallax scene between the sky and the game: a lake in the countryside. Each layer scrolls
+down at its own speed (far layers slower), giving depth and a feeling of altitude:
+
+| Layer (back to front) | Gone at height |
+|---|---|
+| Mountains with snow caps | 10000 |
+| Far hills | 7000 |
+| Hills with little trees | 4500 |
+| Forest on the far shore | 2200 |
+| Lake (shore reflection, shimmering glints) | 900 |
+| Lily pads, lotus flowers and cattails | 250 |
+
+Clouds float at altitudes up to ~8000 and drift sideways; the frog passes them on the way up.
+Six butterflies of different colors flutter over the lake, close to the ground, and leave with
+the near scenery (~400).
+
+Bells stand out from the scenery with a thin dark outline (for light skies), a golden glow (for
+dark backgrounds) and a pulsing halo; expiring bells get the same in purple.
+Nothing of the ground is left by the time the stars appear.
+
+Lighting: colors blend through day → golden hour (5000) → dusk (7500) → night (9500), and
+far layers are mixed with the sky color (haze). Shapes are SVG generated from fixed random
+seeds for the container's size (rebuilt on resize); colors are CSS variables on `#landscape`.
 
 ## Code Structure (`script.js`)
 - **World coordinates**: `x` in % of the container width, `y` in % of the container height above

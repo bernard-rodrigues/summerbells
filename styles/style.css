@@ -150,6 +150,72 @@ main{
         0 0 10vh 4vh rgb(200 220 255 / 0.15);
 }
 
+/* Parallax scenery between the sky and the game (see landscape.js) */
+#landscape{
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.landscape-layer{
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+}
+
+.landscape-layer svg{
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.cloud{
+    position: absolute;
+    transform: translateX(-50%);
+    opacity: 0.92;
+}
+
+.cloud svg{
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* Butterflies: positioned by landscape.js; wings flap by squeezing around the body */
+.butterfly{
+    position: absolute;
+    height: 3.4%;
+    aspect-ratio: 40 / 32;
+}
+
+.butterfly svg{
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.butterfly .wing{
+    transform-origin: 20px 16px;
+    animation: flap var(--flap, 0.2s) ease-in-out infinite alternate;
+}
+
+@keyframes flap{
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0.15); }
+}
+
+/* Sparkles on the lake */
+.glint{
+    animation: shimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes shimmer{
+    0%, 100% { opacity: 0.1; }
+    50% { opacity: 0.85; }
+}
+
 /* Layer that scrolls with the camera: same size as the container, so translateY(N%)
    moves it by N% of the container height (see render() in script.js) */
 #world{
@@ -180,19 +246,49 @@ main{
     z-index: 20;
 }
 
+/* Bells stand out from the scenery: a thin dark outline (for light skies), a golden glow
+   (for dark backgrounds) and a pulsing halo behind them.
+   Both filter lists have the same functions, so the change to "expiring" animates smoothly. */
 .bell-sprite{
     width: 100%;
     height: 100%;
     background-image: url(../assets/images/bell.png);
     background-size: 100%;
     animation: bounce 1s infinite ease-out;
+    filter:
+        hue-rotate(0deg) saturate(1) brightness(1)
+        drop-shadow(0 0 0.12vh rgb(70 45 0 / 0.95))
+        drop-shadow(0 0 0.7vh rgb(255 215 70 / 0.95));
     transition: filter 0.3s, opacity 0.3s;
 }
 
-/* Bells with one round left: purple and faded */
+.bell::before{
+    content: '';
+    position: absolute;
+    inset: -90%;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(255 240 150 / 0.7) 0%, rgb(255 215 80 / 0.3) 35%, transparent 65%);
+    animation: halo 1.6s ease-in-out infinite;
+    transition: opacity 0.3s;
+}
+
+@keyframes halo{
+    0%, 100% { transform: scale(0.8); opacity: 0.6; }
+    50% { transform: scale(1.1); opacity: 1; }
+}
+
+/* Bells with one round left: purple and faded, with a purple outline and halo */
 .bell.expiring .bell-sprite{
-    filter: hue-rotate(210deg) saturate(0.8) brightness(0.9);
-    opacity: 0.7;
+    filter:
+        hue-rotate(220deg) saturate(1.8) brightness(0.8)
+        drop-shadow(0 0 0.12vh rgb(45 0 85 / 1))
+        drop-shadow(0 0 0.7vh rgb(170 100 255 / 0.95));
+    opacity: 0.85;
+}
+
+.bell.expiring::before{
+    background: radial-gradient(circle, rgb(220 190 255 / 0.5) 0%, rgb(170 120 255 / 0.2) 35%, transparent 65%);
 }
 
 /* Light beam from a touched bell to each of its 3 new bells */
