@@ -35,6 +35,20 @@ on the way down, minus a reaction time. Bells get higher and further as more bel
 collected (full difficulty at `difficultyRampBells`), and they keep a minimum distance from
 each other and from the side walls.
 
+## Sky (`sky.js`)
+The background follows the frog's height (same unit as the "Height" score):
+
+| Height | What happens |
+|---|---|
+| 0 → 10000 | Sky color fades from white/blue to black |
+| 0 → 9500 | The sun sets along an arc, from the top-center out through the bottom-left: slowly at first, turning from yellow to red-orange |
+| 7500 → 12500 | The moon rises along the mirrored arc, from the bottom-right to the top-center |
+| 10000 → 15000 | Stars appear, more and more as the frog climbs (slow parallax, twinkling) |
+| 12500+ | Occasional shooting stars, more frequent the higher it gets |
+
+To preview the sky without climbing that high, open `index.html?sky=12500`: the sky behaves
+as if the frog were 12500 higher than it is.
+
 ## Code Structure (`script.js`)
 - **World coordinates**: `x` in % of the container width, `y` in % of the container height above
   the ground. Everything that moves lives inside `#world`; the camera is a single

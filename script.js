@@ -80,6 +80,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const heightRecordDisplay = document.getElementById('height-record');
     const bellsRecordDisplay = document.getElementById('bells-record');
 
+    // --- Sky (see sky.js) ---
+    const sky = createSky(container);
+    // Debug: index.html?sky=12500 shows the sky as if the rabbit were 12500 higher
+    const skyPreviewOffset = parseFloat(new URLSearchParams(location.search).get('sky')) || 0;
+
     // --- Helpers ---
     const lerp = (a, b, t) => a + (b - a) * t;
     const randomBetween = (min, max) => min + Math.random() * (max - min);
@@ -420,7 +425,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     /** Draws the current state */
-    const render = () => {
+    const render = (now) => {
         // Camera: keeps the rabbit at most at `cameraAnchor` % of the screen
         const cameraY = Math.max(0, state.y - cameraAnchor);
         world.style.transform = `translateY(${cameraY}%)`;
@@ -436,9 +441,8 @@ document.addEventListener('DOMContentLoaded', () => {
         title.style.opacity = height < 100 ? 1 - height / 100 : 0;
         title.style.top = height < 100 ? `${30 - 15 * (height / 100)}%` : '0';
 
-        // Sky gets darker as the rabbit goes up; score color is inverted to stay readable
-        const lightness = height < 10000 ? 100 - (height / 10000) * 100 : 0;
-        container.style.backgroundColor = `hsl(200, 100%, ${lightness.toFixed(2)}%)`;
+        // Sky (color, sun, moon, stars) follows the height; score color is inverted to stay readable
+        const lightness = sky.update(height + skyPreviewOffset, now);
         score.style.color = `hsl(40, 100%, ${(100 - lightness).toFixed(2)}%)`;
 
         const heightText = `Height: ${state.maxHeight.toFixed(2)}`;
@@ -459,7 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
             remaining -= dt;
         }
 
-        render();
+        render(now);
         requestAnimationFrame(frame);
     };
 
