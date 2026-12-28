@@ -175,8 +175,9 @@ As the frog climbs:
 ## Mobile Support
 - The game is always a 3:4 box, on every screen, so everybody plays in the same space (the
   physics work in % of the game height, so a wider or narrower box would change the difficulty).
-- Phones standing up: the game on top and the two control guides under it, so fingers never
-  cover the game. Lying down (phones, tablets): one control on each side.
+- Phones standing up: the game edge to edge on top (no frame, below the notch), with only a cream
+  band at its bottom, and the two control guides under it, so fingers never cover the game.
+  On very short phones the game gets a little narrower, to leave room for the controls. Lying down (phones, tablets): one control on each side.
 - Horizontal speed is defined in % of container height per millisecond, so movement feels the
   same on any screen shape and refresh rate (60 Hz, 120 Hz...).
 - Scrolling, zoom, text selection and the long-press menu are disabled inside the game.
