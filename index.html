@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff">
     <link rel="stylesheet" href="./styles/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,21 +14,38 @@
 <body>
     <main>
         <div id="container">
+            <!-- Background: sun, moon and stars (see sky.js) -->
+            <div id="sky">
+                <canvas id="stars"></canvas>
+                <div id="sun"></div>
+                <div id="moon"></div>
+            </div>
+            <!-- Parallax scenery: mountains, hills, forest, lake, clouds (see landscape.js) -->
+            <div id="landscape"></div>
             <div id="title">
                 <h1>Summer Bells</h1>
                 <h2>Frog Time</h2>
                 <h3 id="height-record"></h3>
                 <h3 id="bells-record"></h3>
-                <p><b>Click</b> or press <b>space</b> to jump</p>
+                <p class="hint-desktop"><b>Click</b> or press <b>space</b> to jump<br><b>A</b>/<b>D</b> or <b>arrows</b> to move</p>
+                <p class="hint-touch"><b>Tap</b> to jump<br><b>Hold</b> and <b>drag</b> to steer</p>
             </div>
+            <button id="mute" type="button" aria-label="Mute">🔊</button>
             <div id="score">
                 <div id="height-score"></div>
                 <div id="bells-score"></div>
             </div>
-            <div id="rabbit"></div>
-            <div id="floor"></div>
+            <!-- Everything that scrolls with the camera lives in #world -->
+            <div id="world">
+                <div id="floor"></div>
+                <div id="rabbit"></div>
+            </div>
         </div>
     </main>
+    <script src="./sky.js"></script>
+    <script src="./landscape.js"></script>
+    <script src="./sound.js"></script>
+    <script src="./music.js"></script>
     <script src="./script.js"></script>
 </body>
 </html>

@@ -1,372 +1,603 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // --- Constants and Initial Variables ---
-    const rabbitStartHeight = 0;          // Initial vertical position of the rabbit (percentage of container height)
-    const rabbitStartLeft = 50;           // Initial horizontal position of the rabbit (percentage of container width)
-    const jumpSpeed = 0.15;               // Initial upward speed of the rabbit during a jump (% of container height per millisecond)
-    const horizontalSpeed = 0.75;            // Speed of the rabbit's horizontal movement (% of container width per frame)
-    const gravity = 0.0005;               // Downward acceleration affecting the rabbit during a jump (% of container height per millisecond squared)
-    const boostFactor = 2;                // Multiplier applied to the jump speed when a bell collision occurs
-    let jumpAnimationId;                  // ID of the requestAnimationFrame used for the jump animation
-    let isJumping = false;                // Boolean flag to track if the rabbit is currently jumping
-    let keysPressed = {};                 // Object to store the state of pressed keys for horizontal movement
+    // =====================================================================
+    // Summer Bells
+    //
+    // Coordinates: everything that moves lives in "world" space.
+    //   x: % of the container width  (0 = left wall, 100 = right wall)
+    //   y: % of the container height above the ground
+    // The camera is a single offset (cameraY) applied to the #world layer,
+    // so scrolling costs one style change per frame.
+    //
+    // Bell rules:
+    //   - Touching a bell destroys it and splits it into 3 new bells
+    //     (shown as beams of light going out to each one).
+    //   - The 2 siblings of the touched bell (born with it) survive one more
+    //     round, marked as "expiring". Every other bell dissolves.
+    //   - So there are never more than 5 bells on screen.
+    // =====================================================================
 
-    let bellsPoints = 0;                  // Counter for number of bells collected
-    let bellsList = [];                   // Array to keep track of all bell elements
-    let maxHeightScore = 0;               // Tracks the maximum height achieved in the current game
+    // --- Physics ---
+    const jumpSpeed = 0.15;               // Upward speed of a jump from the ground (% of height per ms)
+    const boostFactor = 2;                // Multiplier applied to the jump speed when a bell is touched
+    const boostSpeed = jumpSpeed * boostFactor;
+    const gravity = 0.0005;               // Downward acceleration (% of height per ms²)
+    const horizontalSpeed = 0.034;        // Sideways speed (% of container HEIGHT per ms, so it feels the
+                                          // same on any screen shape and refresh rate)
+    const maxStep = 16;                   // Physics runs in steps of at most this many ms (no tunnelling through bells)
+    const maxFrameTime = 50;              // Longest frame we simulate (a backgrounded tab won't teleport the rabbit)
 
+    // --- Sizes (% of container height, see style.css) ---
+    const rabbitSize = 5;
+    const bellSize = 3;
+
+    // --- Camera ---
+    const cameraAnchor = 35;              // Screen height (%) where the camera starts following the rabbit
+                                          // (low, so the new bells above the rabbit are visible)
+
+    // --- Bell distribution ---
+    const maxBoostRise = boostSpeed * boostSpeed / (2 * gravity);   // How high (%) a boost can take the rabbit
+    const reactionTime = 150;             // Time (ms) we assume the player needs before starting to steer
+    const edgeMargin = 6;                 // Bells never closer than this to the side walls (% of width)
+    const minBellDistance = 10;           // Minimum distance between bells (% of height)
+    const difficultyRampBells = 30;       // Bells needed to reach full difficulty
+
+    // --- Effects ---
+    const beamDuration = 420;             // Total duration of a light beam (ms)
+    const beamTravel = 0.6;               // Fraction of the beam animation spent travelling to its bell
+    const bellLightDelay = beamDuration * beamTravel;   // A new bell lights up (and can be touched) when its beam arrives
+    const bellFlightTime = 450;           // Time (ms) a yellow bell takes to fly to its new spot after a rescue
+
+    // --- Touch steering ---
+    const steerDeadZone = 1;              // Distance (% of width) under which the rabbit stops chasing the finger
+
+    // --- Game state ---
+    const state = {
+        x: 50,                            // Rabbit horizontal center (% of width)
+        y: 0,                             // Rabbit bottom (% of height above the ground)
+        direction: 0,                     // -1 moving left, 1 moving right, 0 still
+        isJumping: false,
+        jumpElapsed: 0,                   // Time since the current jump (or boost) started (ms)
+        jumpStartY: 0,                    // Height where the current jump started
+        jumpVelocity: 0,                  // Upward speed when the current jump started
+        bellsPoints: 0,                   // Bells touched this game
+        maxHeight: 0,                     // Highest point reached this game
+    };
+    let bells = [];                       // Live bells: { x, y (bottom), group, el, activeAt, expiring }
+    let nextGroup = 0;                    // Each split creates a new group: bells in a group are siblings
+    let keysPressed = {};                 // Movement keys currently held
+    let steerPointerId = null;            // Pointer (finger) currently steering the rabbit
+    let steerTargetX = null;              // Horizontal position (% of width) the rabbit moves towards
+    let heightPerWidth = 4 / 3;           // Container height / width, updated on resize
+    let lastFrameTime = null;
     // --- DOM Element References ---
-    const container = document.getElementById('container');                  // Main game container
-    const rabbit = document.getElementById('rabbit');                        // Rabbit character element
-    rabbit.style.left = `${rabbitStartLeft}%`;                               // Set the initial horizontal position
-    rabbit.style.bottom = `${rabbitStartHeight}%`;                           // Set the initial vertical position (on the ground)
+    const container = document.getElementById('container');
+    const world = document.getElementById('world');
+    const rabbitEl = document.getElementById('rabbit');
+    const score = document.getElementById('score');
+    const bellsScore = document.getElementById('bells-score');
+    const heightScore = document.getElementById('height-score');
+    const title = document.getElementById('title');
+    const heightRecordDisplay = document.getElementById('height-record');
+    const bellsRecordDisplay = document.getElementById('bells-record');
 
-    const floor = document.getElementById('floor');                          // Reference to the floor element
-    floor.style.bottom = "0";                                                // Place floor at bottom of container
+    // --- Sky (see sky.js) ---
+    const sky = createSky(container);
+    const landscape = createLandscape(container);         // Parallax scenery (see landscape.js)
+    const sound = createSound();                          // Synthesized sound effects (see sound.js)
 
-    const score = document.getElementById('score');                          // Container for score displays
-    
-    const bellsScore = document.getElementById('bells-score');               // Element showing bells collected
-    bellsScore.innerText = "Bells: 0";                                       // Initialize bells score display
+    // Mute button (and the M key): its pointerdown must not reach the document, or it would jump
+    const muteButton = document.getElementById('mute');
+    const showMuteState = (muted) => {
+        muteButton.textContent = muted ? '🔇' : '🔊';
+        muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+    };
+    muteButton.addEventListener('pointerdown', (event) => event.stopPropagation());
+    muteButton.addEventListener('click', () => {
+        sound.toggleMute();
+        muteButton.blur();                                // So the space bar keeps jumping
+    });
+    sound.onMuteChange(showMuteState);
+    showMuteState(sound.isMuted());
+    // Debug: index.html?sky=12500 shows the sky as if the rabbit were 12500 higher
+    const skyPreviewOffset = parseFloat(new URLSearchParams(location.search).get('sky')) || 0;
 
-    const heightScore = document.getElementById('height-score');             // Element showing height reached
-    heightScore.innerText = "Height: 0";                                     // Initialize height score display
+    // --- Helpers ---
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const randomBetween = (min, max) => min + Math.random() * (max - min);
+    const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+    const randomSide = () => (Math.random() < 0.5 ? -1 : 1);
 
-    const title = document.getElementById('title');                          // Game title element
+    /** Keeps the cached container proportions up to date (used to convert width % <-> height %) */
+    const updateProportions = () => {
+        if (container.clientWidth > 0) {
+            heightPerWidth = container.clientHeight / container.clientWidth;
+        }
+    };
 
-    const heightRecordDisplay = document.getElementById('height-record');    // Display for height record
-    const bellsRecordDisplay = document.getElementById('bells-record');      // Display for bells record
-
+    // =====================================================================
+    // Effects
+    // =====================================================================
 
     /**
-     * Resets the game to its initial state
-     * Repositions rabbit, clears bells, updates high scores, and adds first bell
+     * Burst of glowing particles
+     * @param {number} x - % of width
+     * @param {number} y - % of height (world)
+     * @param {object} options - count, spread (% of height), hue (random if null), duration (ms)
      */
-    const resetGame = () => {
-        // --- Initial Styling ---
-        rabbit.style.bottom = `${rabbitStartHeight}%`;                       // Reset rabbit to ground level
-        rabbit.style.transform = "translateX(-50%)";                         // Reset rabbit rotation
+    const burst = (x, y, { count = 16, spread = 18, hue = null, duration = 700 } = {}) => {
+        const containerHeight = container.clientHeight;
 
-        // Remove all game elements except essential UI components
-        const containerChildren = Array.from(container.children).filter(child => 
-            child.id !== 'rabbit' && 
-            child.id !== 'floor' &&
-            child.id !== 'height-score' &&
-            child.id !== 'bells-score' &&
-            child.id !== 'score' &&
-            child.id !== 'title');
-        containerChildren.forEach(child => {
-            child.remove();
-        });
-
-        // Get current high scores from localStorage
-        const heightRecord = localStorage.getItem('heightRecord') ? parseFloat(localStorage.getItem('heightRecord')) : 0;
-        const bellsRecord = localStorage.getItem('bellsRecord') ? parseInt(localStorage.getItem('bellsRecord')) : 0;
-
-        // Update high scores if current game beat records
-        if (maxHeightScore > heightRecord){
-            localStorage.setItem('heightRecord', maxHeightScore.toFixed(2));
-        }
-
-        if (bellsPoints > bellsRecord){
-            localStorage.setItem('bellsRecord', bellsPoints.toFixed(0));
-        }
-
-        // Retrieve and display the updated records
-        const updatedHeightRecord = localStorage.getItem('heightRecord') ? localStorage.getItem('heightRecord') : "0";
-        const updatedBellsRecord = localStorage.getItem('bellsRecord') ? localStorage.getItem('bellsRecord') : "0";
-
-        heightRecordDisplay.innerText = `Height Record: ${updatedHeightRecord}`;
-        bellsRecordDisplay.innerText = `Bells Record: ${updatedBellsRecord}`;
-
-        // Reset current game variables
-        bellsPoints = 0;
-        maxHeightScore = 0;
-        bellsList = [];
-        floor.style.bottom = "0";
-        bellsScore.innerText = "Bells: 0";
-        heightScore.innerText = "Height: 0";
-        addBell();                                                         // Add initial bell to start the game
-    }
-
-
-    /**
-     * Creates a sparkle effect animation when collecting a bell
-     * Generates multiple particles with random properties that animate outward
-     * @param {number} x - Horizontal position for sparkle effect (percentage of container width)
-     * @param {number} y - Vertical position for sparkle effect (percentage of container height)
-     */
-    const createSparkleEffect = (x, y) => {
-        // Number of particles to create
-        const particleCount = 20;
-        
-        for (let i = 0; i < particleCount; i++) {
-            // Create a particle element
+        for (let i = 0; i < count; i++) {
             const particle = document.createElement('div');
             particle.className = 'sparkle-particle';
-            container.appendChild(particle);
-            
-            // Random size between 3px and 8px
+
             const size = 3 + Math.random() * 5;
-            
-            // Random color - magical colors
-            const hue = Math.random() * 360;
-            const color = `hsl(${hue}, 100%, 70%)`;
-            
-            // Set initial styles
-            particle.style.position = 'absolute';
-            particle.style.width = `${size}px`;
-            particle.style.height = `${size}px`;
-            particle.style.borderRadius = '50%';
-            particle.style.backgroundColor = color;
-            particle.style.boxShadow = `0 0 ${size}px ${color}, 0 0 ${size * 2}px white`;
-            particle.style.left = `${x}%`;
-            particle.style.bottom = `${y}%`;
-            particle.style.transform = 'translate(-50%, 50%)';
-            particle.style.pointerEvents = 'none';
-            particle.style.zIndex = '10';
-            
-            // Generate random direction
+            const color = `hsl(${hue ?? Math.random() * 360}, 100%, 70%)`;
+            Object.assign(particle.style, {
+                left: `${x}%`,
+                bottom: `${y}%`,
+                width: `${size}px`,
+                height: `${size}px`,
+                backgroundColor: color,
+                boxShadow: `0 0 ${size}px ${color}, 0 0 ${size * 2}px white`,
+            });
+            world.appendChild(particle);
+
+            // Random direction and distance
             const angle = Math.random() * Math.PI * 2;
-            const speed = 0.5 + Math.random() * 1.5;
-            const dirX = Math.cos(angle) * speed;
-            const dirY = Math.sin(angle) * speed;
-            
-            // Animate the particle
-            let opacity = 1;
-            let frameCount = 0;
-            const maxFrames = 30 + Math.random() * 30;    // Random duration for each particle
-            
-            const animateParticle = () => {
-                frameCount++;
-                
-                const currentX = parseFloat(particle.style.left);
-                const currentY = parseFloat(particle.style.bottom);
-                
-                // Move particle in its random direction
-                particle.style.left = `${currentX + dirX}%`;
-                particle.style.bottom = `${currentY + dirY}%`;
-                
-                // Fade out gradually
-                opacity -= 1 / maxFrames;
-                particle.style.opacity = opacity;
-                
-                // Add a subtle pulse effect
-                const scale = 1 + 0.2 * Math.sin(frameCount * 0.3);
-                particle.style.transform = `translate(-50%, 50%) scale(${scale})`;
-                
-                if (frameCount < maxFrames) {
-                    requestAnimationFrame(animateParticle);  // Continue animation
-                } else {
-                    particle.remove();                       // Remove particle when animation completes
-                }
+            const distance = (0.3 + Math.random() * 0.7) * spread / 100 * containerHeight;
+            const dx = Math.cos(angle) * distance;
+            const dy = -Math.sin(angle) * distance;
+
+            particle.animate([
+                { transform: 'translate(-50%, 50%) scale(1)', opacity: 1 },
+                { transform: `translate(calc(-50% + ${dx}px), calc(50% + ${dy}px)) scale(0.3)`, opacity: 0 },
+            ], {
+                duration: duration * (0.6 + Math.random() * 0.4),
+                easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+            }).onfinish = () => particle.remove();
+        }
+    };
+
+    /** Beam of light travelling from one point to another (world coordinates) */
+    const drawBeam = (from, to, duration = beamDuration) => {
+        const dx = (to.x - from.x) / 100 * container.clientWidth;
+        const dy = (to.y - from.y) / 100 * container.clientHeight;
+        const angle = Math.atan2(-dy, dx);                    // Screen Y points down
+
+        const beam = document.createElement('div');
+        beam.className = 'beam';
+        beam.style.left = `${from.x}%`;
+        beam.style.bottom = `${from.y}%`;
+        beam.style.width = `${Math.hypot(dx, dy)}px`;
+        world.appendChild(beam);
+
+        const rotation = `rotate(${angle}rad)`;
+        beam.animate([
+            { transform: `${rotation} scaleX(0)`, opacity: 1 },
+            { transform: `${rotation} scaleX(1)`, opacity: 1, offset: beamTravel },
+            { transform: `${rotation} scaleX(1)`, opacity: 0 },
+        ], { duration, easing: 'ease-out' }).onfinish = () => beam.remove();
+    };
+
+    // =====================================================================
+    // Bells
+    // =====================================================================
+
+    const bellCenter = (bell) => ({ x: bell.x, y: bell.y + bellSize / 2 });
+
+    /**
+     * Creates a bell. It pops in after `lightDelay` ms and can only be touched from then on.
+     */
+    const createBell = (x, y, group, lightDelay = 0) => {
+        const el = document.createElement('div');
+        el.className = 'bell';
+        el.innerHTML = '<div class="bell-sprite"></div>';
+        el.style.left = `${x}%`;
+        el.style.bottom = `${y}%`;
+        world.appendChild(el);
+
+        el.animate([
+            { scale: 0, opacity: 0 },
+            { scale: 1.5, opacity: 1, offset: 0.5 },
+            { scale: 1, opacity: 1 },
+        ], { delay: lightDelay, duration: 300, easing: 'ease-out', fill: 'backwards' });
+
+        const bell = { x, y, group, el, activeAt: performance.now() + lightDelay, expiring: false };
+        bells.push(bell);
+        return bell;
+    };
+
+    const removeBell = (bell) => {
+        bells = bells.filter(other => other !== bell);
+    };
+
+    /**
+     * Bell has one round left: it gets a different color (see .expiring in style.css)
+     * and only catches the rabbit while it is falling (a second chance after a miss),
+     * so the rabbit can fly up through it without wiping out the newer bells.
+     */
+    const markExpiring = (bell) => {
+        bell.expiring = true;
+        bell.el.classList.add('expiring');
+    };
+
+    /** Bell runs out of time and dissolves */
+    const dissolveBell = (bell) => {
+        removeBell(bell);
+        const center = bellCenter(bell);
+        burst(center.x, center.y, { count: 8, spread: 6, hue: 270, duration: 500 });
+        bell.el.animate([
+            { scale: 1, opacity: 1 },
+            { scale: 1.8, opacity: 0 },
+        ], { duration: 350, easing: 'ease-in', fill: 'forwards' }).onfinish = () => bell.el.remove();
+    };
+
+    /**
+     * How far sideways (% of width) the rabbit can travel, after a boost,
+     * by the time it is at `rise` % above where the boost started.
+     * The rabbit passes that height twice: going up (tUp) and coming down (tDown).
+     * `fraction` picks a moment between those two: 0 = catch it going up (little time),
+     * 1 = catch it at the very last moment while falling (much more time, but riskier).
+     */
+    const horizontalReach = (rise, fraction) => {
+        const discriminant = Math.sqrt(Math.max(boostSpeed * boostSpeed - 2 * gravity * rise, 0));
+        const tUp = (boostSpeed - discriminant) / gravity;
+        const tDown = (boostSpeed + discriminant) / gravity;
+        const availableTime = Math.max(lerp(tUp, tDown, fraction) - reactionTime, 0);
+        return availableTime * horizontalSpeed * heightPerWidth;
+    };
+
+    /** True if no live bell is too close to the given position */
+    const isFreeSpot = (x, y) => bells.every(bell => {
+        const dx = (bell.x - x) / heightPerWidth;            // Convert to % of height
+        return Math.hypot(dx, bell.y - y) >= minBellDistance;
+    });
+
+    /**
+     * Finds a spot reachable with a boost that starts at `from`
+     * (the rabbit's bottom-center, or the bell the rabbit will touch).
+     * @param {object} profile - { rise: [min, max], fraction: [min, max] }
+     * @param {number} preferredSide - -1 left, 1 right
+     */
+    const findReachableSpot = (from, profile, preferredSide) => {
+        let spot;
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const rise = Math.min(randomBetween(...profile.rise), maxBoostRise * 0.85);
+            const reach = horizontalReach(rise, randomBetween(...profile.fraction));
+
+            // Try the preferred side first (the other one if crowded), flip if it would leave the screen
+            let side = attempt < 5 ? preferredSide : -preferredSide;
+            const target = from.x + side * reach;
+            if (target < edgeMargin || target > 100 - edgeMargin) side = -side;
+
+            spot = {
+                x: clamp(from.x + side * reach, edgeMargin, 100 - edgeMargin),
+                y: from.y + rise,
             };
-            
-            requestAnimationFrame(animateParticle);          // Start particle animation
+            if (isFreeSpot(spot.x, spot.y)) break;
         }
+        return spot;
     };
-    
-    /**
-     * Adds a new bell to the game
-     * @param {number} bottom - Vertical position for the bell (percentage of container height)
-     */
-    const addBell = (bottom) => {
-        const newBell = document.createElement('div');
-        bellsList.push(newBell);                             // Add bell to tracking array
-
-        newBell.className = 'bell';
-
-        container.appendChild(newBell);
-
-        // Position the bell - random horizontal if not specified, default vertical height of 20% if not specified
-        const newLeft = bottom ? Math.random() * 100 : 50;
-        const newBottom = bottom ? bottom : 20;
-        
-        newBell.style.left = `${newLeft}%`;
-        newBell.style.bottom = `${newBottom}%`;
-        
-        // Remove oldest bells if we have too many to prevent performance issues
-        let bellToDelete;
-        
-        while (bellsList.length > 10) {
-            bellToDelete = bellsList.shift();                // Remove oldest bell from array
-            bellToDelete.remove();                           // Remove bell from DOM
-        }
-    }
 
     /**
-     * Checks for collision between two HTML elements
-     * @param {HTMLElement} element1 - The first element to check
-     * @param {HTMLElement} element2 - The second element to check
-     * @returns {boolean} - True if the elements are colliding, false otherwise
+     * Splits a touched bell into 3 new ones:
+     *   - "easy":  close, almost straight up                 -> reachable from the rabbit
+     *   - "risky": higher and further, on the other side     -> reachable from the rabbit
+     *   - "bonus": reachable from the easy OR the risky bell (not necessarily from the rabbit)
+     * All of them get harder as the player collects more bells.
+     *
+     * @param {object} origin - center of the touched bell (where the beams start)
+     * @param {Array} flyingBells - existing bells to reuse: instead of new bells appearing,
+     *                              these fly to the new spots (used when the rabbit is saved by a
+     *                              leftover, so the yellow bells look like they come to the rescue)
      */
-    const checkCollision = (element1, element2) => {
-        const rectA = element1.getBoundingClientRect();      // Get bounding box of first element
-        const rectB = element2.getBoundingClientRect();      // Get bounding box of second element
+    const splitBell = (origin, flyingBells = []) => {
+        const difficulty = Math.min(state.bellsPoints / difficultyRampBells, 1);
+        const group = ++nextGroup;
+        const rabbitSpot = { x: state.x, y: state.y };
+        const firstSide = randomSide();
 
-        // Returns true if the rectangles overlap, false otherwise
-        return !(rectA.right < rectB.left ||
-            rectA.left > rectB.right ||
-            rectA.bottom < rectB.top ||
-            rectA.top > rectB.bottom);
-    }
+        // Each spot is filled right away, so the next one keeps its distance from it
+        const fill = (spot) => (flyingBells.length > 0
+            ? flyBell(flyingBells.shift(), spot, group)
+            : spawnBell(origin, spot, group));
 
-    /**
-     * Animates the rabbit's jump with physics, handles collisions and game state
-     * @param {number} initialTime - The timestamp when the jump started (performance.now())
-     * @param {number} initialHeight - The initial vertical position at the start of this jump cycle (percentage)
-     * @param {number} initialVelocity - The initial upward velocity for this jump cycle (% per millisecond)
-     * @param {number} lastRabbitHeight - The last recorded height of the rabbit
-     */
-    const jump = (initialTime, initialHeight = 0, initialVelocity = jumpSpeed, lastRabbitHeight = initialHeight) => {
-        const currentTime = performance.now();               // Get the current timestamp
-    
-        const t = currentTime - initialTime;             // Calculate elapsed time since jump started
-        // Calculate current height using physics formula for vertical motion under gravity
-        const height = initialHeight + initialVelocity * t - 0.5 * (gravity * Math.pow(t, 2)); 
-        
-        // Update maximum height score if current height is greater
-        maxHeightScore = height > maxHeightScore ? height : maxHeightScore;
-        heightScore.innerText = `Height: ${maxHeightScore.toFixed(2)}`;
-        
-        // Fade out title as player jumps higher
-        title.style.opacity = height < 100 ? 1 - height/100 : 0;
-        title.style.top = height < 100 ? `${30 - 15*(height/100)}%` : "0";
+        const easyBell = fill(findReachableSpot(rabbitSpot, {
+            rise: [20, lerp(30, 45, difficulty)],
+            fraction: [0.05, lerp(0.25, 0.45, difficulty)],
+        }, firstSide));
 
-        const bells = document.getElementsByClassName('bell');  // Get all bell elements
-        let collidedBell = null;                         // Track collided bell (if any)
+        const riskyBell = fill(findReachableSpot(rabbitSpot, {
+            rise: [lerp(35, 45, difficulty), lerp(50, 70, difficulty)],
+            fraction: [lerp(0.3, 0.5, difficulty), lerp(0.55, 0.8, difficulty)],
+        }, -firstSide));
 
-        // Change background color based on height (darker as you go higher)
-        const lightness = height < 10000 ? 100 - (height/10000)*100 : 0;
-        container.style.backgroundColor = `hsl(200, 100%, ${lightness.toFixed(2)}%)`;
-        score.style.color = `hsl(40, 100%, ${(100 - lightness).toFixed(2)}%)`;  // Invert text color
+        const anchor = Math.random() < 0.5 ? easyBell : riskyBell;
+        fill(findReachableSpot(anchor, {
+            rise: [lerp(25, 35, difficulty), lerp(40, 60, difficulty)],
+            fraction: [lerp(0.2, 0.4, difficulty), lerp(0.5, 0.75, difficulty)],
+        }, randomSide()));
 
-        // Check for collision with any bell
-        for (let i = 0; i < bells.length; i++) {
-            if (checkCollision(bells[i], rabbit)) {
-                collidedBell = bells[i];                // Store collided bell
-                break;                                  // Exit loop after first collision
+        flyingBells.forEach(dissolveBell);                 // Any extra (not expected) just dissolves
+    };
+
+    /** New bell at `spot`, revealed by a beam of light from `origin` and a small sparkle when it lights up */
+    const spawnBell = (origin, spot, group) => {
+        const bell = createBell(spot.x, spot.y, group, bellLightDelay);
+        const center = bellCenter(bell);
+        drawBeam(origin, center);
+        setTimeout(() => {
+            if (bells.includes(bell)) burst(center.x, center.y, { count: 6, spread: 4, hue: 50, duration: 400 });
+        }, bellLightDelay);
+        return bell;
+    };
+
+    /** Existing bell flies to `spot` leaving a trail of light; it can be touched once it arrives */
+    const flyBell = (bell, spot, group) => {
+        const from = bellCenter(bell);
+        const offsetX = (bell.x - spot.x) / 100 * container.clientWidth;      // Where it was, seen from
+        const offsetY = (spot.y - bell.y) / 100 * container.clientHeight;     // the new spot (px)
+
+        bell.el.getAnimations().forEach(animation => animation.cancel());     // e.g. still popping in
+        Object.assign(bell, { x: spot.x, y: spot.y, group, activeAt: performance.now() + bellFlightTime });
+        bell.el.style.left = `${spot.x}%`;
+        bell.el.style.bottom = `${spot.y}%`;
+        bells.push(bell);
+
+        bell.el.animate([
+            { translate: `${offsetX}px ${offsetY}px` },
+            { translate: '0px 0px' },
+        ], { duration: bellFlightTime, easing: 'ease-in-out' });
+
+        const center = bellCenter(bell);
+        drawBeam(from, center, bellFlightTime / beamTravel);                  // Trail arrives with the bell
+        setTimeout(() => {
+            if (bells.includes(bell)) burst(center.x, center.y, { count: 8, spread: 5, hue: 50, duration: 400 });
+        }, bellFlightTime);
+        return bell;
+    };
+
+    /** The rabbit touched a bell: score, split it, update the other bells and boost the rabbit */
+    const activateBell = (bell) => {
+        state.bellsPoints += 1;
+
+        // Yellow bells play a note of the bell melody; expiring ones play the rescue sound
+        if (bell.expiring) sound.purpleBell();
+        else sound.yellowBell();
+
+        const center = bellCenter(bell);
+        burst(center.x, center.y, { count: 20, spread: 20 });
+        bell.el.remove();
+        removeBell(bell);
+
+        // Siblings survive one more round; everything else goes away.
+        // When a leftover saves the rabbit, the yellow bells don't vanish: they fly to the new spots.
+        const flyingBells = [];
+        for (const other of [...bells]) {
+            if (other.group === bell.group) {
+                markExpiring(other);
+            } else if (bell.expiring && !other.expiring) {
+                removeBell(other);
+                flyingBells.push(other);
+            } else {
+                dissolveBell(other);
             }
         }
 
-        // Handle horizontal movement
-        let currentHorizontalPosition = parseFloat(rabbit.style.left);
+        splitBell(center, flyingBells);
 
-        // Move left if appropriate keys are pressed
+        // Boost from the current height
+        state.jumpElapsed = 0;
+        state.jumpStartY = state.y;
+        state.jumpVelocity = boostSpeed;
+    };
+
+    /** Axis-aligned box collision between the rabbit and a bell */
+    const touchesBell = (bell) => {
+        const halfWidths = (rabbitSize + bellSize) / 2 * heightPerWidth;  // In % of width
+        return Math.abs(state.x - bell.x) <= halfWidths &&
+            state.y <= bell.y + bellSize &&
+            state.y + rabbitSize >= bell.y;
+    };
+
+    // =====================================================================
+    // Game flow
+    // =====================================================================
+
+    /**
+     * Resets the game to its initial state: saves records, clears bells,
+     * puts the rabbit on the ground (where it landed) and creates the first bell
+     */
+    const resetGame = () => {
+        // Save records
+        const heightRecord = parseFloat(localStorage.getItem('heightRecord')) || 0;
+        const bellsRecord = parseInt(localStorage.getItem('bellsRecord')) || 0;
+        if (state.maxHeight > heightRecord) localStorage.setItem('heightRecord', state.maxHeight.toFixed(2));
+        if (state.bellsPoints > bellsRecord) localStorage.setItem('bellsRecord', state.bellsPoints.toFixed(0));
+
+        heightRecordDisplay.innerText = `Height Record: ${localStorage.getItem('heightRecord') || '0'}`;
+        bellsRecordDisplay.innerText = `Bells Record: ${localStorage.getItem('bellsRecord') || '0'}`;
+
+        // Clear the bells
+        bells.forEach(bell => bell.el.remove());
+        bells = [];
+
+        // Reset the rabbit and the scores (it stays where it landed: the next try starts from there)
+        Object.assign(state, {
+            y: 0, direction: 0, isJumping: false,
+            jumpElapsed: 0, jumpStartY: 0, jumpVelocity: 0,
+            bellsPoints: 0, maxHeight: 0,
+        });
+
+        createBell(50, 20, ++nextGroup);                      // First bell
+    };
+
+    const startJump = () => {
+        if (state.isJumping) return;
+        state.isJumping = true;
+        state.jumpElapsed = 0;
+        state.jumpStartY = 0;
+        state.jumpVelocity = jumpSpeed;
+        sound.jump();
+    };
+
+    /** Puts the rabbit back on the ground where it is, keeping the bells as they are */
+    const land = () => {
+        state.y = 0;
+        state.direction = 0;
+        state.isJumping = false;
+    };
+
+    /** Advances the simulation by `dt` milliseconds */
+    const step = (dt, now) => {
+        // --- Horizontal movement: keyboard has priority, otherwise follow the steering finger ---
+        let move = horizontalSpeed * heightPerWidth * dt;
+        let direction = 0;
         if (keysPressed['a'] || keysPressed['ArrowLeft']) {
-            currentHorizontalPosition = Math.max(currentHorizontalPosition - horizontalSpeed, 0);  // Don't go beyond left edge
-            rabbit.style.transform = "translateX(-50%) rotate(-15deg)";  // Tilt rabbit left while moving
-        } 
-        // Move right if appropriate keys are pressed
-        else if (keysPressed['d'] || keysPressed['ArrowRight']) {
-            currentHorizontalPosition = Math.min(currentHorizontalPosition + horizontalSpeed, 100);  // Don't go beyond right edge
-            rabbit.style.transform = "translateX(-50%) rotate(15deg)";   // Tilt rabbit right while moving
-        } 
-        // Reset rotation if no movement keys pressed
-        else {
-            rabbit.style.transform = "translateX(-50%)";
-        }
-
-        rabbit.style.left = `${currentHorizontalPosition}%`;  // Update rabbit's horizontal position
-
-        // Handle collision with a bell
-        if (collidedBell) {
-            bellsPoints += 1;                          // Increment bell counter
-            bellsScore.innerText = `Bells: ${bellsPoints}`;  // Update bell score display
-
-            // Get the position of the bell for the animation
-            const bellRect = collidedBell.getBoundingClientRect();
-            const containerRect = container.getBoundingClientRect();
-
-            // Create magical sparkle animation at bell's position
-            createSparkleEffect(
-                (bellRect.left + bellRect.width/2 - containerRect.left) / containerRect.width * 100, 
-                parseFloat(collidedBell.style.bottom) || 0
-            );
-
-            // Add two new bells at higher positions
-            addBell(80 + Math.random()*20);
-            addBell(100 + Math.random()*20);
-
-            collidedBell.remove();                     // Remove the collected bell from the DOM
-            cancelAnimationFrame(jumpAnimationId);     // Stop the current jump animation
-
-            // Start a new jump with boosted velocity from current height
-            jumpAnimationId = requestAnimationFrame(() => jump(performance.now(), height, jumpSpeed * boostFactor));
-            return;  // Exit current frame execution after collision
-        } 
-        // When rabbit reaches certain height, scroll the world instead of moving rabbit higher
-        else if (height >= 60) {
-            const container = document.getElementById('container');
-            const currentContainerChildren = Array.from(container.children).filter(child => child.id !== 'rabbit');
-
-            // Calculate height difference since last frame
-            const heightDifference = height - lastRabbitHeight;
-
-            // Move all elements down by the height difference (camera effect)
-            for (let i = 0; i < currentContainerChildren.length; i++) {
-                const currentBottom = parseFloat(currentContainerChildren[i].style.bottom) || 0;
-                currentContainerChildren[i].style.bottom = `${currentBottom - heightDifference}%`;
+            direction = -1;
+        } else if (keysPressed['d'] || keysPressed['ArrowRight']) {
+            direction = 1;
+        } else if (steerTargetX !== null) {
+            const distance = steerTargetX - state.x;
+            if (Math.abs(distance) > steerDeadZone) {
+                direction = Math.sign(distance);
+                move = Math.min(move, Math.abs(distance));     // Don't overshoot the finger
             }
-            
-            // Keep rabbit at fixed height
-            rabbit.style.bottom = '60%';
-            
-            // Continue jump animation with updated lastRabbitHeight
-            jumpAnimationId = requestAnimationFrame(() => jump(initialTime, initialHeight, initialVelocity, height));
         }
-        // Continue jump animation while rabbit is above the ground
-        else if (height >= 0) {
-            rabbit.style.bottom = `${height}%`;        // Update rabbit's vertical position
-            floor.style.bottom = "0";                  // Keep floor at ground level
-            
-            // Request next animation frame
-            jumpAnimationId = requestAnimationFrame(() => jump(initialTime, initialHeight, initialVelocity, height));
+        state.x = clamp(state.x + direction * move, 0, 100);
+        state.direction = direction;
+
+        // --- Vertical movement (projectile motion since the jump/boost started) ---
+        state.jumpElapsed += dt;
+        const t = state.jumpElapsed;
+        state.y = state.jumpStartY + state.jumpVelocity * t - 0.5 * gravity * t * t;
+
+        if (state.y < 0) {                                   // Back on the ground
+            if (state.bellsPoints === 0) land();             // Game hasn't started yet: just hop around
+            else resetGame();                                // Game over
+            return;
         }
-        // End jump when rabbit falls to or below ground
-        else {
-            rabbit.style.bottom = `0`;                 // Place rabbit on the ground
-            cancelAnimationFrame(jumpAnimationId);     // Stop the jump animation
-            jumpAnimationId = null;                    // Reset animation ID
-            isJumping = false;                         // Reset jumping flag
-            resetGame();                               // Reset game state
-            return;                                    // End animation loop
-        }
+        state.maxHeight = Math.max(state.maxHeight, state.y);
+
+        // --- Bells ---
+        const isFalling = state.jumpVelocity - gravity * t < 0;
+        const touched = bells.find(bell =>
+            now >= bell.activeAt &&
+            (!bell.expiring || isFalling) &&                 // Expiring bells only catch a falling rabbit
+            touchesBell(bell));
+        if (touched) activateBell(touched);
     };
 
-    // --- Event Listeners ---
+    /** Draws the current state */
+    const render = (now) => {
+        // Camera: keeps the rabbit at most at `cameraAnchor` % of the screen
+        const cameraY = Math.max(0, state.y - cameraAnchor);
+        world.style.transform = `translateY(${cameraY}%)`;
 
-    // Event listener for mouse clicks to initiate a jump
-    document.addEventListener('click', () => {
-        // Only start jump if rabbit is not already jumping
-        if (!isJumping) {
-            isJumping = true;                              // Set jumping flag
-            jump(performance.now(), rabbitStartHeight, jumpSpeed);  // Start jump animation
+        rabbitEl.style.left = `${state.x}%`;
+        rabbitEl.style.bottom = `${state.y}%`;
+        rabbitEl.style.transform = state.direction === 0
+            ? 'translateX(-50%)'
+            : `translateX(-50%) rotate(${state.direction * 15}deg)`;
+
+        // Title fades out as the rabbit goes up
+        const height = state.y;
+        title.style.opacity = height < 100 ? 1 - height / 100 : 0;
+        title.style.top = height < 100 ? `${30 - 15 * (height / 100)}%` : '0';
+
+        // Sky (color, sun, moon, stars) follows the height; score color is inverted to stay readable
+        const lightness = sky.update(height + skyPreviewOffset, now);
+        landscape.update(cameraY + skyPreviewOffset, height + skyPreviewOffset, lightness, now);
+        sound.setHeight(height + skyPreviewOffset);           // Music and bells sound further away up high
+        score.style.color = `hsl(40, 100%, ${(100 - lightness).toFixed(2)}%)`;
+
+        const heightText = `Height: ${state.maxHeight.toFixed(2)}`;
+        const bellsText = `Bells: ${state.bellsPoints}`;
+        if (heightScore.innerText !== heightText) heightScore.innerText = heightText;
+        if (bellsScore.innerText !== bellsText) bellsScore.innerText = bellsText;
+    };
+
+    /** Main loop: simulates in small fixed-size steps, then draws */
+    const frame = (now) => {
+        const frameTime = lastFrameTime === null ? 0 : Math.min(now - lastFrameTime, maxFrameTime);
+        lastFrameTime = now;
+
+        let remaining = frameTime;
+        while (state.isJumping && remaining > 0) {
+            const dt = Math.min(remaining, maxStep);
+            step(dt, now);
+            remaining -= dt;
+        }
+
+        render(now);
+        requestAnimationFrame(frame);
+    };
+
+    // =====================================================================
+    // Input
+    // =====================================================================
+
+    /** Converts a screen X coordinate into % of the container width */
+    const toContainerX = (clientX) => {
+        const rect = container.getBoundingClientRect();
+        return (clientX - rect.left) / rect.width * 100;
+    };
+
+    // Pointer down (mouse click or finger tap) starts a jump.
+    // On touch screens, holding the finger down also steers: the rabbit moves towards the finger.
+    document.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;   // Left mouse button only
+        startJump();
+
+        if (event.pointerType !== 'mouse') {
+            steerPointerId = event.pointerId;                 // Latest finger takes control
+            steerTargetX = toContainerX(event.clientX);
         }
     });
 
-    // Event listener for keydown events to track pressed keys
+    document.addEventListener('pointermove', (event) => {
+        if (event.pointerId === steerPointerId) {
+            steerTargetX = toContainerX(event.clientX);
+        }
+    });
+
+    const stopSteering = (event) => {
+        if (event.pointerId === steerPointerId) {
+            steerPointerId = null;
+            steerTargetX = null;
+        }
+    };
+    document.addEventListener('pointerup', stopSteering);
+    document.addEventListener('pointercancel', stopSteering);
+
+    // Long-press on mobile would otherwise open the context menu
+    document.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    // Keep width/height conversions right when the screen rotates or the window is resized
+    window.addEventListener('resize', updateProportions);
+
     document.addEventListener('keydown', (event) => {
         const key = event.key;
-        // Track movement keys
         if (key === 'a' || key === 'ArrowLeft' || key === 'd' || key === 'ArrowRight') {
             keysPressed[key] = true;
-        } 
-        // Allow jumping with spacebar
-        else if ((key === ' ' || key === 'Spacebar') && !isJumping){
-            isJumping = true;
-            jump(performance.now(), rabbitStartHeight, jumpSpeed);
+        } else if (key === ' ' || key === 'Spacebar') {
+            event.preventDefault();                           // Don't "click" a focused button
+            startJump();
+        } else if (key === 'm' || key === 'M') {
+            sound.toggleMute();
         }
     });
 
-    // Event listener for keyup events to track released keys
     document.addEventListener('keyup', (event) => {
         const key = event.key;
-        // Update movement key tracking when keys are released
         if (key === 'a' || key === 'ArrowLeft' || key === 'd' || key === 'ArrowRight') {
             keysPressed[key] = false;
         }
     });
 
-    // Initialize the game
+    // --- Start ---
+    updateProportions();
     resetGame();
+    requestAnimationFrame(frame);
 });

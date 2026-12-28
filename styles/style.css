@@ -2,19 +2,13 @@
 
 @keyframes bounce {
     0%, 100% {
-        transform: translate(-50%, -50%);
+        transform: translateY(-50%);
         animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
     }
     50% {
-        transform: translate(-50%, 0);
+        transform: translateY(0);
         animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
     }
-}
-
-@keyframes twinkle {
-    0% { opacity: 0.7; transform: scale(0.8); }
-    50% { opacity: 1; transform: scale(1.2); }
-    100% { opacity: 0.7; transform: scale(0.8); }
 }
 
 *{
@@ -23,17 +17,44 @@
     font-style: normal;
 }
 
+html, body{
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;                /* No pull-to-refresh / bounce on mobile */
+}
+
+body{
+    touch-action: none;                       /* Taps and drags control the game, not scroll/zoom */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
 main{
     display: flex;
     justify-content: center;
+    align-items: center;
+    height: 100vh;
+    height: 100dvh;
 }
 
+/* 3:4 on wide screens; on narrow screens (phones in portrait) it fills the whole screen.
+   Game logic works in percentages and converts width <-> height, so both feel the same. */
 #container{
-    aspect-ratio: 3 / 4;
     height: 100vh;
+    height: 100dvh;
+    width: min(100vw, 75vh);
+    width: min(100vw, 75dvh);
     border: solid 1px black;
     position: relative;
     overflow: hidden;
+}
+
+@media (max-aspect-ratio: 3 / 4){
+    #container{
+        border: none;
+    }
 }
 
 #title{
@@ -62,6 +83,20 @@ main{
     font-size: 2.5vh;
 }
 
+/* Show the right instructions for the device */
+.hint-touch{
+    display: none;
+}
+
+@media (hover: none) and (pointer: coarse){
+    .hint-desktop{
+        display: none;
+    }
+    .hint-touch{
+        display: block;
+    }
+}
+
 #score{
     position: absolute;
     top: 0;
@@ -69,6 +104,144 @@ main{
     text-align: right;
     padding: 1.5vh;
     font-size: 2.5vh;
+    z-index: 1;                               /* Above the world layer */
+}
+
+/* Background layer, fixed to the screen (see sky.js). First in the container, so it is painted first */
+#sky{
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+#stars{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* --sun-hue goes from yellow (52) to red-orange (10) as the sun sets */
+#sun{
+    --sun-hue: 52;
+    position: absolute;
+    height: 11%;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, hsl(var(--sun-hue) 100% 78%) 0%, hsl(var(--sun-hue) 100% 58%) 70%);
+    box-shadow:
+        0 0 4vh 1.5vh hsl(var(--sun-hue) 100% 60% / 0.6),
+        0 0 12vh 5vh hsl(var(--sun-hue) 100% 55% / 0.3);
+}
+
+#moon{
+    position: absolute;
+    height: 8%;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background:
+        radial-gradient(circle at 34% 34%, rgb(0 0 0 / 0.09) 0 9%, transparent 10%),
+        radial-gradient(circle at 63% 57%, rgb(0 0 0 / 0.08) 0 13%, transparent 14%),
+        radial-gradient(circle at 42% 74%, rgb(0 0 0 / 0.07) 0 6%, transparent 7%),
+        radial-gradient(circle at 40% 40%, #fffdf0, #e6e2cc 75%);
+    box-shadow:
+        0 0 3vh 1vh rgb(255 255 230 / 0.35),
+        0 0 10vh 4vh rgb(200 220 255 / 0.15);
+}
+
+/* Sound on/off (top-left, above everything) */
+#mute{
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    padding: 1.5vh;
+    font-size: 3vh;
+    line-height: 1;
+    background: none;
+    border: none;
+    cursor: pointer;
+    opacity: 0.75;
+}
+
+#mute:hover{
+    opacity: 1;
+}
+
+/* Parallax scenery between the sky and the game (see landscape.js) */
+#landscape{
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.landscape-layer{
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+}
+
+.landscape-layer svg{
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.cloud{
+    position: absolute;
+    transform: translateX(-50%);
+    opacity: 0.92;
+}
+
+.cloud svg{
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* Butterflies: positioned by landscape.js; wings flap by squeezing around the body */
+.butterfly{
+    position: absolute;
+    height: 3.4%;
+    aspect-ratio: 40 / 32;
+}
+
+.butterfly svg{
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.butterfly .wing{
+    transform-origin: 20px 16px;
+    animation: flap var(--flap, 0.2s) ease-in-out infinite alternate;
+}
+
+@keyframes flap{
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0.15); }
+}
+
+/* Sparkles on the lake */
+.glint{
+    animation: shimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes shimmer{
+    0%, 100% { opacity: 0.1; }
+    50% { opacity: 0.85; }
+}
+
+/* Layer that scrolls with the camera: same size as the container, so translateY(N%)
+   moves it by N% of the container height (see render() in script.js) */
+#world{
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    will-change: transform;
 }
 
 #rabbit{
@@ -82,21 +255,71 @@ main{
     background-size: 100%;
 }
 
+/* The outer element is positioned (and scaled when popping in / dissolving);
+   the inner sprite does the idle bounce, so the two animations don't fight */
 .bell{
     aspect-ratio: 1 / 1;
     height: 3%;
     position: absolute;
-    left: 50%;
     transform: translateX(-50%);
-    bottom: 20%;
-    animation: bounce 1s infinite ease-out;
-    background-image: url(../assets/images/bell.png);
-    background-size: 100%;
+    z-index: 20;
 }
 
-#test{
-    bottom: 50.26%;
-    left: 76%;
+/* Bells stand out from the scenery: a thin dark outline (for light skies), a golden glow
+   (for dark backgrounds) and a pulsing halo behind them.
+   Both filter lists have the same functions, so the change to "expiring" animates smoothly. */
+.bell-sprite{
+    width: 100%;
+    height: 100%;
+    background-image: url(../assets/images/bell.png);
+    background-size: 100%;
+    animation: bounce 1s infinite ease-out;
+    filter:
+        hue-rotate(0deg) saturate(1) brightness(1)
+        drop-shadow(0 0 0.12vh rgb(70 45 0 / 0.95))
+        drop-shadow(0 0 0.7vh rgb(255 215 70 / 0.95));
+    transition: filter 0.3s, opacity 0.3s;
+}
+
+.bell::before{
+    content: '';
+    position: absolute;
+    inset: -90%;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(255 240 150 / 0.7) 0%, rgb(255 215 80 / 0.3) 35%, transparent 65%);
+    animation: halo 1.6s ease-in-out infinite;
+    transition: opacity 0.3s;
+}
+
+@keyframes halo{
+    0%, 100% { transform: scale(0.8); opacity: 0.6; }
+    50% { transform: scale(1.1); opacity: 1; }
+}
+
+/* Bells with one round left: purple and faded, with a purple outline and halo */
+.bell.expiring .bell-sprite{
+    filter:
+        hue-rotate(220deg) saturate(1.8) brightness(0.8)
+        drop-shadow(0 0 0.12vh rgb(45 0 85 / 1))
+        drop-shadow(0 0 0.7vh rgb(170 100 255 / 0.95));
+    opacity: 0.85;
+}
+
+.bell.expiring::before{
+    background: radial-gradient(circle, rgb(220 190 255 / 0.5) 0%, rgb(170 120 255 / 0.2) 35%, transparent 65%);
+}
+
+/* Light beam from a touched bell to each of its 3 new bells */
+.beam{
+    position: absolute;
+    height: 4px;
+    border-radius: 2px;
+    transform-origin: 0 50%;
+    background: linear-gradient(to right, rgba(255, 255, 200, 0.2), #fff6b0 40%, #ffffff);
+    box-shadow: 0 0 8px 2px rgba(255, 220, 100, 0.8);
+    pointer-events: none;
+    z-index: 15;
 }
 
 #floor{
@@ -104,12 +327,13 @@ main{
     background-image: linear-gradient(to top, #005500, #009900);
     width: 100%;
     position: absolute;
+    bottom: 0;
     z-index: 10;
 }
-  
-.sparkle-particle {
+
+.sparkle-particle{
     position: absolute;
+    border-radius: 50%;
     pointer-events: none;
-    animation: twinkle 0.5s infinite alternate;
-    transition: all 0.1s ease-out;
+    z-index: 30;
 }
