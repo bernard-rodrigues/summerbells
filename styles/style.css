@@ -154,18 +154,25 @@ main{
     }
 }
 
-/* Phones standing up: the game on top, the two controls under it */
+/* Phones standing up: the game edge to edge on top (still 3:4), no frame except a cream band at
+   its bottom, separating it from the two controls under it */
 @media (hover: none) and (pointer: coarse) and (orientation: portrait){
     main{
         flex-direction: column;
         justify-content: flex-start;
-        gap: 18px;
-        padding: max(16px, calc(env(safe-area-inset-top) + 8px)) 0 max(14px, env(safe-area-inset-bottom));
+        gap: 14px;
+        padding: env(safe-area-inset-top) 0 max(14px, env(safe-area-inset-bottom));   /* Below the notch */
         box-sizing: border-box;
     }
 
     #container{
-        --w: min(calc(100vw - 30px), calc((100dvh - 200px) * 0.75));
+        --w: min(100vw, calc((100dvh - env(safe-area-inset-top) - 160px) * 0.75));   /* Leaves room for the controls */
+        height: calc(var(--w) * 4 / 3 + var(--frame));   /* The band is extra: the game itself stays 3:4 */
+        border-radius: 0;
+        outline: none;
+        border-bottom: var(--frame) solid color-mix(in srgb, var(--cream), #b9b4d8 calc(var(--night, 0) * 60%));
+        box-shadow: 0 calc(var(--frame) + 3px) 0 color-mix(in srgb, rgb(214 150 90 / 0.55), rgb(140 140 220 / 0.4) calc(var(--night, 0) * 100%)),
+            0 10px 22px rgb(150 80 30 / 0.25);
     }
 
     #controls{
