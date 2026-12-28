@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
         bellsPoints: 0,                   // Bells touched this game
         maxHeight: 0,                     // Highest point reached this game
     };
-    let bells = [];                       // Live bells: { x, y (bottom), group, el, activeAt }
+    let bells = [];                       // Live bells: { x, y (bottom), group, el, activeAt, expiring }
     let nextGroup = 0;                    // Each split creates a new group: bells in a group are siblings
     let keysPressed = {};                 // Movement keys currently held
     let steerPointerId = null;            // Pointer (finger) currently steering the rabbit
@@ -182,7 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
             { scale: 1, opacity: 1 },
         ], { delay: lightDelay, duration: 300, easing: 'ease-out', fill: 'backwards' });
 
-        const bell = { x, y, group, el, activeAt: performance.now() + lightDelay };
+        const bell = { x, y, group, el, activeAt: performance.now() + lightDelay, expiring: false };
         bells.push(bell);
         return bell;
     };
@@ -191,8 +191,13 @@ document.addEventListener('DOMContentLoaded', () => {
         bells = bells.filter(other => other !== bell);
     };
 
-    /** Bell has one round left: it gets a different color (see .expiring in style.css) */
+    /**
+     * Bell has one round left: it gets a different color (see .expiring in style.css)
+     * and only catches the rabbit while it is falling (a second chance after a miss),
+     * so the rabbit can fly up through it without wiping out the newer bells.
+     */
     const markExpiring = (bell) => {
+        bell.expiring = true;
         bell.el.classList.add('expiring');
     };
 
@@ -333,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /**
      * Resets the game to its initial state: saves records, clears bells,
-     * puts the rabbit back on the ground and creates the first bell
+     * puts the rabbit on the ground (where it landed) and creates the first bell
      */
     const resetGame = () => {
         // Save records
@@ -349,9 +354,9 @@ document.addEventListener('DOMContentLoaded', () => {
         bells.forEach(bell => bell.el.remove());
         bells = [];
 
-        // Reset the rabbit and the scores
+        // Reset the rabbit and the scores (it stays where it landed: the next try starts from there)
         Object.assign(state, {
-            x: 50, y: 0, direction: 0, isJumping: false,
+            y: 0, direction: 0, isJumping: false,
             jumpElapsed: 0, jumpStartY: 0, jumpVelocity: 0,
             bellsPoints: 0, maxHeight: 0,
         });
@@ -365,6 +370,13 @@ document.addEventListener('DOMContentLoaded', () => {
         state.jumpElapsed = 0;
         state.jumpStartY = 0;
         state.jumpVelocity = jumpSpeed;
+    };
+
+    /** Puts the rabbit back on the ground where it is, keeping the bells as they are */
+    const land = () => {
+        state.y = 0;
+        state.direction = 0;
+        state.isJumping = false;
     };
 
     /** Advances the simulation by `dt` milliseconds */
@@ -391,14 +403,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const t = state.jumpElapsed;
         state.y = state.jumpStartY + state.jumpVelocity * t - 0.5 * gravity * t * t;
 
-        if (state.y < 0) {                                   // Back on the ground: game over
-            resetGame();
+        if (state.y < 0) {                                   // Back on the ground
+            if (state.bellsPoints === 0) land();             // Game hasn't started yet: just hop around
+            else resetGame();                                // Game over
             return;
         }
         state.maxHeight = Math.max(state.maxHeight, state.y);
 
         // --- Bells ---
-        const touched = bells.find(bell => now >= bell.activeAt && touchesBell(bell));
+        const isFalling = state.jumpVelocity - gravity * t < 0;
+        const touched = bells.find(bell =>
+            now >= bell.activeAt &&
+            (!bell.expiring || isFalling) &&                 // Expiring bells only catch a falling rabbit
+            touchesBell(bell));
         if (touched) activateBell(touched);
     };
 

@@ -19,6 +19,8 @@ and open it in a browser; on a phone, use the computer's local IP on the same Wi
   going out to where each one appears. A new bell can only be touched once its beam arrives.
 - The **2 siblings** of the touched bell (the bells born together with it) survive **one more
   round**: they turn purple and translucent (`.expiring`). **Every other bell dissolves.**
+- Expiring bells only catch the frog while it is **falling**: going up, the frog passes through
+  them, so it can't accidentally wipe out the newer bells.
 - So there are never more than 5 bells on screen, and a missed bell is at most one second chance.
 
 ## Bell Distribution
