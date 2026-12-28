@@ -1,134 +1,56 @@
-# Rabbit Jump Game Documentation
+# Summer Bells — Frog Time
 
-## Overview
+A small browser game: a frog jumps from the ground and keeps climbing by touching bells.
+Each bell boosts the frog upwards and splits into three new bells. The game ends when the
+frog falls back to the ground. It tracks the maximum height and the number of bells, with
+records saved in `localStorage`.
 
-This JavaScript code creates an interactive browser game where players control a rabbit that jumps and collects bells. The game combines physics-based mechanics with simple controls, creating a vertical platformer experience. The game tracks two main scores: maximum height achieved and number of bells collected.
+Plain HTML/CSS/JS, no build step. To run locally, serve the folder (e.g. `npx http-server`)
+and open it in a browser; on a phone, use the computer's local IP on the same Wi-Fi.
 
-## Game Mechanics
+## Controls
+- **Click**, **Spacebar** or **tap**: jump (when the frog is on the ground)
+- **A / D** or **Left / Right arrows**: move sideways
+- **Touch screens**: hold and drag a finger to steer — the frog moves towards the finger
 
-### Core Gameplay
-- Players control a rabbit character that can jump and move horizontally
-- Collecting bells gives points and boosts the rabbit upward
-- The game ends when the rabbit falls back to the ground
-- The game tracks and displays high scores for maximum height and bells collected
+## Bell Rules
+- The game starts with a single bell.
+- Touching a bell destroys it and splits it into **3 new bells**, shown as beams of light
+  going out to where each one appears. A new bell can only be touched once its beam arrives.
+- The **2 siblings** of the touched bell (the bells born together with it) survive **one more
+  round**: they turn purple and translucent (`.expiring`). **Every other bell dissolves.**
+- So there are never more than 5 bells on screen, and a missed bell is at most one second chance.
 
-### Controls
-- **Click** or **Spacebar**: Initiate a jump (when rabbit is on the ground)
-- **A** or **Left Arrow**: Move rabbit left
-- **D** or **Right Arrow**: Move rabbit right
+## Bell Distribution
+Every split creates:
+- an **easy** bell: close, almost straight up — reachable from the frog;
+- a **risky** bell: higher and further, usually on the other side — reachable from the frog;
+- a **bonus** bell: reachable from the easy *or* the risky bell, not necessarily from the frog.
 
-## Code Structure and Components
+"Reachable" comes from the jump physics (`horizontalReach`): for a given height above the
+starting point it computes how far sideways the frog can travel before passing that height
+on the way down, minus a reaction time. Bells get higher and further as more bells are
+collected (full difficulty at `difficultyRampBells`), and they keep a minimum distance from
+each other and from the side walls.
 
-### Constants and Variables
+## Code Structure (`script.js`)
+- **World coordinates**: `x` in % of the container width, `y` in % of the container height above
+  the ground. Everything that moves lives inside `#world`; the camera is a single
+  `translateY` on that layer, keeping the frog at most at `cameraAnchor` % of the screen.
+- **State**: the frog lives in `state`; bells in `bells` (`{ x, y, group, el, activeAt }`).
+  Bells created by the same split share a `group` — that is how siblings are found.
+- **Main loop** (`frame`): simulates in small steps (`step`, at most `maxStep` ms each, so the
+  frog can't pass through a bell on a slow frame), then draws (`render`).
+- **Physics**: projectile motion since the jump or last boost
+  (`y = startY + velocity·t − ½·gravity·t²`); sideways movement is time-based.
+- **Collisions**: computed from the numbers (`touchesBell`), never by measuring the page.
+- **Bells**: `activateBell` (score, siblings expire, others dissolve, boost), `splitBell`
+  (the 3 new bells), `findReachableSpot` / `horizontalReach` (placement).
+- **Effects**: `burst` (particles), `drawBeam` (light beams), bell pop-in and dissolve — all with
+  the Web Animations API, so they run at the same speed on any refresh rate.
 
-```javascript
-// --- Constants and Initial Variables ---
-const fps = 60;                       // Target frames per second
-const rabbitStartHeight = 0;          // Initial vertical position (% of container)
-const rabbitStartLeft = 50;           // Initial horizontal position (% of container)
-const jumpSpeed = 0.15;               // Initial upward velocity (% of container per ms)
-const horizontalSpeed = 1;            // Horizontal movement speed (% of container per frame)
-const gravity = 0.0005;               // Downward acceleration (% of container per ms²)
-const boostFactor = 2;                // Jump boost multiplier when collecting bells
-```
-
-These constants define the game's physics parameters and initial positioning values.
-
-### Game State Variables
-
-```javascript
-let jumpAnimationId;                  // ID for animation frame
-let isJumping = false;                // Track if rabbit is currently jumping
-let keysPressed = {};                 // Track currently pressed movement keys
-let bellsPoints = 0;                  // Counter for collected bells
-let bellsList = [];                   // List of all bell elements
-let maxHeightScore = 0;               // Track maximum height achieved
-```
-
-These variables maintain the current state of the game during play.
-
-### DOM Element References
-
-The code creates references to key DOM elements:
-- `container`: The game's main container
-- `rabbit`: The player character
-- `floor`: The ground element
-- `score`: Container for score displays
-- `bellsScore`: Display for bell count
-- `heightScore`: Display for maximum height
-- `title`: Game title element
-- `heightRecordDisplay`: Display for height record
-- `bellsRecordDisplay`: Display for bells record
-
-### Core Functions
-
-#### `resetGame()`
-Resets the game to initial state:
-- Repositions the rabbit to start position
-- Removes all bells from the container
-- Updates and displays high scores using localStorage
-- Resets current game scores
-- Adds the first bell
-
-#### `createSparkleEffect(x, y)`
-Creates a particle animation effect when a bell is collected:
-- Generates multiple particle elements with random properties
-- Animates particles in random directions with fade-out effects
-- Creates a visual "sparkle" at the specified coordinates
-
-#### `addBell(bottom, collidedLeft, collidedBottom)`
-Creates a new bell element:
-- Adds a bell to the game container
-- Positions it at a random horizontal position or specified height
-- Manages the bell list to prevent too many elements on screen
-
-#### `checkCollision(element1, element2)`
-Detects collision between two DOM elements:
-- Gets bounding rectangles for both elements
-- Returns true if the rectangles overlap, false otherwise
-
-#### `jump(initialTime, initialHeight, initialVelocity, lastFrameTime, targetInterval, lastRabbitHeight)`
-The main game loop function that handles jumping physics:
-- Calculates the rabbit's position using physics equations
-- Manages the vertical scrolling effect when rabbit reaches certain height
-- Detects collisions with bells
-- Handles horizontal movement when keys are pressed
-- Updates visual elements and scores
-- Manages game end condition when rabbit falls to ground
-
-### Event Listeners
-
-The code sets up event listeners for player input:
-- `click`: Initiates a jump when clicking anywhere
-- `keydown`: Tracks pressed movement keys and spacebar for jumping
-- `keyup`: Tracks released movement keys
-
-### Visual Effects
-
-- Background color changes based on height
-- Text color adjusts to maintain visibility
-- Sparkle effects appear when collecting bells
-- Game title fades out as player jumps higher
-- Rabbit rotates slightly when moving horizontally
-
-### Persistence
-
-The game uses `localStorage` to save and display high scores between sessions.
-
-## Physics Implementation
-
-The game uses simple physics equations to simulate jumping:
-- Position calculation: `height = initialHeight + initialVelocity * t - 0.5 * (gravity * t²)`
-- Vertical camera effect: When rabbit reaches 60% height, the environment scrolls instead of the rabbit
-- Collision detection using DOM element bounding rectangles
-
-## Performance Considerations
-
-- The code implements frame rate limiting to target 60fps
-- Uses `requestAnimationFrame` for smooth animation
-- Limits the number of bell elements to prevent memory issues
-- Manages particle effects lifecycle to clean up DOM elements
-
-## Initialization
-
-The entire game is wrapped in a `DOMContentLoaded` event listener to ensure all elements are loaded before game initialization.
+## Mobile Support
+- The game area is 3:4 on wide screens and fills the whole screen on phones in portrait.
+- Horizontal speed is defined in % of container height per millisecond, so movement feels the
+  same on any screen shape and refresh rate (60 Hz, 120 Hz...).
+- Scrolling, zoom, text selection and the long-press menu are disabled inside the game.
