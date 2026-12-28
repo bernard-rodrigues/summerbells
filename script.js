@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const beamDuration = 420;             // Total duration of a light beam (ms)
     const beamTravel = 0.6;               // Fraction of the beam animation spent travelling to its bell
     const bellLightDelay = beamDuration * beamTravel;   // A new bell lights up (and can be touched) when its beam arrives
+    const bellFlightTime = 450;           // Time (ms) a yellow bell takes to fly to its new spot after a rescue
 
     // --- Touch steering ---
     const steerDeadZone = 1;              // Distance (% of width) under which the rabbit stops chasing the finger
@@ -144,7 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     /** Beam of light travelling from one point to another (world coordinates) */
-    const drawBeam = (from, to) => {
+    const drawBeam = (from, to, duration = beamDuration) => {
         const dx = (to.x - from.x) / 100 * container.clientWidth;
         const dy = (to.y - from.y) / 100 * container.clientHeight;
         const angle = Math.atan2(-dy, dx);                    // Screen Y points down
@@ -161,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
             { transform: `${rotation} scaleX(0)`, opacity: 1 },
             { transform: `${rotation} scaleX(1)`, opacity: 1, offset: beamTravel },
             { transform: `${rotation} scaleX(1)`, opacity: 0 },
-        ], { duration: beamDuration, easing: 'ease-out' }).onfinish = () => beam.remove();
+        ], { duration, easing: 'ease-out' }).onfinish = () => beam.remove();
     };
 
     // =====================================================================
@@ -270,40 +271,76 @@ document.addEventListener('DOMContentLoaded', () => {
      *   - "risky": higher and further, on the other side     -> reachable from the rabbit
      *   - "bonus": reachable from the easy OR the risky bell (not necessarily from the rabbit)
      * All of them get harder as the player collects more bells.
+     *
+     * @param {object} origin - center of the touched bell (where the beams start)
+     * @param {Array} flyingBells - existing bells to reuse: instead of new bells appearing,
+     *                              these fly to the new spots (used when the rabbit is saved by a
+     *                              leftover, so the yellow bells look like they come to the rescue)
      */
-    const splitBell = (origin) => {
+    const splitBell = (origin, flyingBells = []) => {
         const difficulty = Math.min(state.bellsPoints / difficultyRampBells, 1);
         const group = ++nextGroup;
         const rabbitSpot = { x: state.x, y: state.y };
         const firstSide = randomSide();
 
-        const easy = findReachableSpot(rabbitSpot, {
+        // Each spot is filled right away, so the next one keeps its distance from it
+        const fill = (spot) => (flyingBells.length > 0
+            ? flyBell(flyingBells.shift(), spot, group)
+            : spawnBell(origin, spot, group));
+
+        const easyBell = fill(findReachableSpot(rabbitSpot, {
             rise: [20, lerp(30, 45, difficulty)],
             fraction: [0.05, lerp(0.25, 0.45, difficulty)],
-        }, firstSide);
-        const easyBell = createBell(easy.x, easy.y, group, bellLightDelay);
+        }, firstSide));
 
-        const risky = findReachableSpot(rabbitSpot, {
+        const riskyBell = fill(findReachableSpot(rabbitSpot, {
             rise: [lerp(35, 45, difficulty), lerp(50, 70, difficulty)],
             fraction: [lerp(0.3, 0.5, difficulty), lerp(0.55, 0.8, difficulty)],
-        }, -firstSide);
-        const riskyBell = createBell(risky.x, risky.y, group, bellLightDelay);
+        }, -firstSide));
 
         const anchor = Math.random() < 0.5 ? easyBell : riskyBell;
-        const bonus = findReachableSpot(anchor, {
+        fill(findReachableSpot(anchor, {
             rise: [lerp(25, 35, difficulty), lerp(40, 60, difficulty)],
             fraction: [lerp(0.2, 0.4, difficulty), lerp(0.5, 0.75, difficulty)],
-        }, randomSide());
-        const bonusBell = createBell(bonus.x, bonus.y, group, bellLightDelay);
+        }, randomSide()));
 
-        // Beams of light from the touched bell to each new one; a small sparkle when each lights up
-        for (const child of [easyBell, riskyBell, bonusBell]) {
-            const center = bellCenter(child);
-            drawBeam(origin, center);
-            setTimeout(() => {
-                if (bells.includes(child)) burst(center.x, center.y, { count: 6, spread: 4, hue: 50, duration: 400 });
-            }, bellLightDelay);
-        }
+        flyingBells.forEach(dissolveBell);                 // Any extra (not expected) just dissolves
+    };
+
+    /** New bell at `spot`, revealed by a beam of light from `origin` and a small sparkle when it lights up */
+    const spawnBell = (origin, spot, group) => {
+        const bell = createBell(spot.x, spot.y, group, bellLightDelay);
+        const center = bellCenter(bell);
+        drawBeam(origin, center);
+        setTimeout(() => {
+            if (bells.includes(bell)) burst(center.x, center.y, { count: 6, spread: 4, hue: 50, duration: 400 });
+        }, bellLightDelay);
+        return bell;
+    };
+
+    /** Existing bell flies to `spot` leaving a trail of light; it can be touched once it arrives */
+    const flyBell = (bell, spot, group) => {
+        const from = bellCenter(bell);
+        const offsetX = (bell.x - spot.x) / 100 * container.clientWidth;      // Where it was, seen from
+        const offsetY = (spot.y - bell.y) / 100 * container.clientHeight;     // the new spot (px)
+
+        bell.el.getAnimations().forEach(animation => animation.cancel());     // e.g. still popping in
+        Object.assign(bell, { x: spot.x, y: spot.y, group, activeAt: performance.now() + bellFlightTime });
+        bell.el.style.left = `${spot.x}%`;
+        bell.el.style.bottom = `${spot.y}%`;
+        bells.push(bell);
+
+        bell.el.animate([
+            { translate: `${offsetX}px ${offsetY}px` },
+            { translate: '0px 0px' },
+        ], { duration: bellFlightTime, easing: 'ease-in-out' });
+
+        const center = bellCenter(bell);
+        drawBeam(from, center, bellFlightTime / beamTravel);                  // Trail arrives with the bell
+        setTimeout(() => {
+            if (bells.includes(bell)) burst(center.x, center.y, { count: 8, spread: 5, hue: 50, duration: 400 });
+        }, bellFlightTime);
+        return bell;
     };
 
     /** The rabbit touched a bell: score, split it, update the other bells and boost the rabbit */
@@ -315,13 +352,21 @@ document.addEventListener('DOMContentLoaded', () => {
         bell.el.remove();
         removeBell(bell);
 
-        // Siblings survive one more round; everything else dissolves
+        // Siblings survive one more round; everything else goes away.
+        // When a leftover saves the rabbit, the yellow bells don't vanish: they fly to the new spots.
+        const flyingBells = [];
         for (const other of [...bells]) {
-            if (other.group === bell.group) markExpiring(other);
-            else dissolveBell(other);
+            if (other.group === bell.group) {
+                markExpiring(other);
+            } else if (bell.expiring && !other.expiring) {
+                removeBell(other);
+                flyingBells.push(other);
+            } else {
+                dissolveBell(other);
+            }
         }
 
-        splitBell(center);
+        splitBell(center, flyingBells);
 
         // Boost from the current height
         state.jumpElapsed = 0;
