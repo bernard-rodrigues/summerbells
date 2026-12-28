@@ -509,6 +509,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Sky (color, sun, moon, stars) follows the height; score color is inverted to stay readable
         const lightness = sky.update(height + skyPreviewOffset, now);
         landscape.update(cameraY + skyPreviewOffset, height + skyPreviewOffset, lightness, now);
+        sound.setHeight(height + skyPreviewOffset);           // Music and bells sound further away up high
         score.style.color = `hsl(40, 100%, ${(100 - lightness).toFixed(2)}%)`;
 
         const heightText = `Height: ${state.maxHeight.toFixed(2)}`;

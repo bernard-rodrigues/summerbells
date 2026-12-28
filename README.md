@@ -79,13 +79,29 @@ seeds for the container's size (rebuilt on resize); colors are CSS variables on 
 
 ## Sound (`sound.js`)
 All sounds are synthesized with the Web Audio API — there are no audio files:
-- **Yellow bell**: a bright bell (inharmonic partials and a light reverb). Each yellow bell plays
+- **Yellow bell**: an ethereal bell with long tails (~5 s) that overlap, its own big reverb, a slow
+  shimmer on top and only a hint of metallic partials, to blend with the music. Each yellow bell plays
   a note drawn from a 6-note major pentatonic (C D E G A C): never the current note again, and
   nearby notes are more likely than big leaps, so a run of bells "dances" like a little melody.
-- **Purple bell** (rescue): a glassy rising arpeggio with vibrato and slightly detuned voices.
+- **Purple bell** (rescue): a glassy rising Am7 arpeggio (A C E G C, same pentatonic as everything
+  else) with vibrato and slightly detuned voices.
 - **Jump from the ground**: a short rising "bloop".
 
 Browsers only allow audio after a user gesture, so the audio starts on the first tap, click or key.
+
+### Ambient music (`music.js`)
+Generative and harmonic only — the bells are the melody. Slow pads drift between open chords
+built from the same pentatonic as the bells (C6/9, Am7, D7sus4, Em7(11), G6sus4, Csus2), so every
+bell is in tune with the music. Close to the ground there is nature: lapping water, frogs, birds
+and a breeze, all synthesized.
+
+As the frog climbs:
+- nature fades out (frogs and water first, then birds, the wind last);
+- music and bells sound further away: a lowpass closes, there is more reverb and less direct sound
+  (the bells less so, to stay clear);
+- chords change more and more slowly (about 10 s on the ground, ~45 s in space).
+
+`index.html?sky=N` also previews the audio at that height.
 
 ## Code Structure (`script.js`)
 - **World coordinates**: `x` in % of the container width, `y` in % of the container height above
