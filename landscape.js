@@ -396,6 +396,77 @@ function createLandscape(container) {
         };
     });
 
+    // =====================================================================
+    // Grass on the ground (#floor, which scrolls with the game world)
+    // =====================================================================
+
+    const GRASS = {
+        soil: ['#6cbf45', '#3f8f2f'],                           // Ground: top -> bottom
+        blades: ['#2f7a2c', '#3f8f2f', '#57a83c', '#74c24c'],   // Back (darker) -> front (lighter)
+        petals: ['#ffffff', '#ffffff', '#fff3a8', '#ffd0e4'],
+        center: '#ffc93c',
+    };
+
+    /** Tufts of grass blades sticking up from the ground, with a few little daisies */
+    const buildGrass = () => {
+        const floor = container.querySelector('#floor');
+        if (!floor) return;
+        const W = floor.clientWidth, ground = floor.clientHeight;
+        if (!W || !ground) return;
+        const H = ground * 2.2;                                 // The blades stick up above the floor
+        const top = H - ground;                                 // Where the ground starts
+        const rand = seededRandom(91);
+
+        // Ground with a slightly bumpy top edge
+        let edge = `M 0 ${H} L 0 ${top.toFixed(1)}`;
+        for (let x = 0; x <= W; x += ground * 0.8) {
+            edge += ` L ${x.toFixed(1)} ${(top + between(rand, -0.06, 0.1) * ground).toFixed(1)}`;
+        }
+        edge += ` L ${W} ${top.toFixed(1)} L ${W} ${H} Z`;
+
+        // Blades in layers: darker and shorter behind, lighter in front
+        const layers = GRASS.blades.map(() => '');
+        const count = Math.round(W / Math.max(2.2, ground * 0.16));
+        for (let i = 0; i < count; i++) {
+            const layer = Math.floor(rand() * layers.length);
+            const x = rand() * W;
+            const base = top + ground * between(rand, 0.15, 0.55);
+            const height = ground * between(rand, 0.45, 1.1) * (0.75 + layer * 0.1);
+            const width = ground * between(rand, 0.1, 0.2);
+            const lean = ground * between(rand, -0.5, 0.5);
+            const tipX = x + lean, tipY = base - height;
+            layers[layer] += `<path d="M ${(x - width / 2).toFixed(1)} ${base.toFixed(1)} ` +
+                `Q ${(x + lean * 0.2).toFixed(1)} ${(base - height * 0.55).toFixed(1)} ${tipX.toFixed(1)} ${tipY.toFixed(1)} ` +
+                `Q ${(x + lean * 0.35 + width * 0.2).toFixed(1)} ${(base - height * 0.5).toFixed(1)} ${(x + width / 2).toFixed(1)} ${base.toFixed(1)} Z"/>`;
+        }
+
+        // A few little daisies on short stems
+        let flowers = '';
+        const flowerCount = Math.max(3, Math.round(W / (ground * 5)));
+        for (let i = 0; i < flowerCount; i++) {
+            const x = rand() * W;
+            const y = top - ground * between(rand, 0.1, 0.5);
+            const r = ground * between(rand, 0.1, 0.15);
+            const petal = GRASS.petals[Math.floor(rand() * GRASS.petals.length)];
+            flowers += `<path d="M ${x.toFixed(1)} ${(top + ground * 0.3).toFixed(1)} L ${x.toFixed(1)} ${y.toFixed(1)}" stroke="${GRASS.blades[1]}" stroke-width="${(r * 0.35).toFixed(1)}"/>`;
+            for (let p = 0; p < 5; p++) {
+                const angle = p * Math.PI * 2 / 5 + rand();
+                flowers += `<circle cx="${(x + Math.cos(angle) * r).toFixed(1)}" cy="${(y + Math.sin(angle) * r).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="${petal}"/>`;
+            }
+            flowers += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * 0.5).toFixed(1)}" fill="${GRASS.center}"/>`;
+        }
+
+        floor.innerHTML = `<svg viewBox="0 0 ${W} ${H.toFixed(1)}" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="soil" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="${GRASS.soil[0]}"/><stop offset="1" stop-color="${GRASS.soil[1]}"/>
+            </linearGradient></defs>
+            ${layers.slice(0, 2).map((d, i) => `<g fill="${GRASS.blades[i]}">${d}</g>`).join('')}
+            <path d="${edge}" fill="url(#soil)"/>
+            ${layers.slice(2).map((d, i) => `<g fill="${GRASS.blades[i + 2]}">${d}</g>`).join('')}
+            ${flowers}
+        </svg>`;
+    };
+
     /** (Re)builds every layer for the current container size */
     const build = () => {
         const W = container.clientWidth, H = container.clientHeight;
@@ -404,6 +475,7 @@ function createLandscape(container) {
             layerElements[i].innerHTML =
                 `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${layer.build(W, H, seededRandom(layer.seed))}</svg>`;
         });
+        buildGrass();
     };
 
     let resizeTimer = null;

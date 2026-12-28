@@ -9,9 +9,15 @@ Plain HTML/CSS/JS, no build step. To run locally, serve the folder (e.g. `npx ht
 and open it in a browser; on a phone, use the computer's local IP on the same Wi-Fi.
 
 ## Controls
-- **Click**, **Spacebar** or **tap**: jump (when the frog is on the ground)
-- **A / D** or **Left / Right arrows**: move sideways
-- **Touch screens**: hold and drag a finger to steer — the frog moves towards the finger
+Only two controls, LEFT and RIGHT, the same on every device. There is no jump button: on the
+ground, pressing a direction hops that way (holding it keeps hopping); in the air it steers.
+- **A / D** or **Left / Right arrows** on a keyboard.
+- **Touch screens** (or a mouse): the left half of the screen is left, the right half is right —
+  anywhere, not only on the two guide buttons. Sliding across the middle switches direction.
+- If several are held, the last one pressed wins. After a game over, release everything before
+  the next hop (so a held key doesn't restart by accident).
+- The frog starts on the left and the first bell is up to its right: the player discovers that
+  pressing right hops right.
 - **M** or the speaker button (top-left): sound on/off (remembered between visits)
 
 ## Bell Rules
@@ -25,6 +31,25 @@ and open it in a browser; on a phone, use the computer's local IP on the same Wi
 - When a leftover saves the frog, the yellow bells don't vanish: they **fly** to the 3 new spots
   (reachable from the frog), leaving a trail of light. The rules are the same; only the visuals change.
 - So there are never more than 5 bells on screen, and a missed bell is at most one second chance.
+
+## Combo
+- A bell touched while the frog is **still going up** from the previous bell's boost (before it
+  starts losing height) continues the combo; any other bell (touched while falling, or the first
+  one after a hop from the ground) starts a new one at 1 (`countCombo()`).
+- From ×2 on, the combo shows at the top center and pops on each new bell; it fades as soon as
+  the frog starts to fall. Expiring bells only catch a falling frog, so they always break it.
+- The best combo of the game is saved as a record (`comboRecord` in `localStorage`).
+
+## Moving Bells (high up)
+- From **15000**, new bells swing sideways, smoothly (slowing down at the edges, like a pendulum).
+  Their top speed grows with the height they are born at, up to **30000**, where it is about 75%
+  of the frog's sideways speed (only mid-swing): hard, but still catchable.
+- The beam from the touched bell chases the moving bell, so it bends (and so do the rescue flights).
+- Still fair: a "reachable" bell is timed to pass by its reachable spot exactly when the falling
+  frog crosses that height, and the frog can be there in time (same rule as the still bells).
+- From **25000**, a touched bell splits into only **2** moving bells: one timed to be reachable,
+  the other on a random rhythm (it may or may not pass by in time).
+- Bells keep the motion they were born with. `index.html?sky=N` also previews this.
 
 ## Bell Distribution
 Every split creates:
@@ -103,10 +128,38 @@ As the frog climbs:
 
 `index.html?sky=N` also previews the audio at that height.
 
+## Look & UI (`index.html`, `styles/style.css`)
+- Cozy summer palette (cream, peach, honey, leaf green) in CSS variables on `:root`.
+- The game sits in a 3:4 "postcard": cream frame, rounded corners and a warm shadow on a sunny
+  page with a faint polka-dot pattern (on every screen, see Mobile Support).
+- The page around it follows the sky: sunny on the ground, dusk colors around the sunset and a
+  starry night when the sky goes black (`--dusk` / `--night` on `<body>`, set by `updatePage()`).
+- The ground is grass: blades of different heights, leans and greens, with a few daisies, drawn
+  as SVG by `landscape.js` (`buildGrass`) and rebuilt on resize.
+- Title screen: rounded golden logo (Fredoka) with a swinging bell, a handwritten "Frog Time"
+  tagline (Schoolbell) and a frosted card with the records and the controls (as keycaps).
+  Records (height, bells, combo) stay hidden until the first game; a record just beaten gets a
+  "new!" badge.
+- **Share** (title screen, `share.js`): a 1080×1440 picture of the records with the sky drawn
+  exactly as it looks at the best height (`sky.drawSnapshot()`: sky color, sun or moon on their
+  arcs, stars), so the picture shows how high the frog went. Touch screens open the share sheet
+  (HTTPS only); computers download the picture. The button only works with the frog on the ground.
+  The link to the game goes in the message and on the picture: it is the page's own address, or
+  the published one when running locally (`gameUrl()`).
+- The frog has 3 faces (`rabbitFace()`, `data-face` on `#rabbit`): normal; a joyful "wheee" for a
+  moment after a bell pushes it up (`frog-boost.png`: happy closed eyes, big smile, arms out),
+  leaving a trail of golden echoes behind (`leaveTrail()`; in free fall, pale "wind" echoes too); a little desperate, mouth wide, eyes up and
+  hands raised, when falling with no bell left within reach (`frog-fall.png`, see `canReachABell()`).
+- HUD: height and bells in small frosted chips; a round sound button. On a dark sky the chips
+  turn into dark glass (`#container.night`, set by `render()`).
+- UI sizes use `--u` (about 1% of the game height, capped by the width on tall phones), so the
+  UI scales with the game. The HUD respects the phone's safe areas (notch).
+
 ## Code Structure (`script.js`)
 - **World coordinates**: `x` in % of the container width, `y` in % of the container height above
   the ground. Everything that moves lives inside `#world`; the camera is a single
-  `translateY` on that layer, keeping the frog at most at `cameraAnchor` % of the screen.
+  `translateY` on that layer, keeping the frog at most at `cameraAnchor` % of the screen
+  (45%, near the middle: it sees what is above and below).
 - **State**: the frog lives in `state`; bells in `bells` (`{ x, y, group, el, activeAt }`).
   Bells created by the same split share a `group` — that is how siblings are found.
 - **Main loop** (`frame`): simulates in small steps (`step`, at most `maxStep` ms each, so the
@@ -120,7 +173,10 @@ As the frog climbs:
   the Web Animations API, so they run at the same speed on any refresh rate.
 
 ## Mobile Support
-- The game area is 3:4 on wide screens and fills the whole screen on phones in portrait.
+- The game is always a 3:4 box, on every screen, so everybody plays in the same space (the
+  physics work in % of the game height, so a wider or narrower box would change the difficulty).
+- Phones standing up: the game on top and the two control guides under it, so fingers never
+  cover the game. Lying down (phones, tablets): one control on each side.
 - Horizontal speed is defined in % of container height per millisecond, so movement feels the
   same on any screen shape and refresh rate (60 Hz, 120 Hz...).
 - Scrolling, zoom, text selection and the long-press menu are disabled inside the game.

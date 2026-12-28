@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#fde7c8">
     <link rel="stylesheet" href="./styles/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Schoolbell&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Schoolbell&display=swap" rel="stylesheet">
     <link rel="shortcut icon" href="./assets/images/frog.png" type="image/x-icon">
     <title>Summer Bells</title>
 </head>
@@ -22,18 +22,65 @@
             </div>
             <!-- Parallax scenery: mountains, hills, forest, lake, clouds (see landscape.js) -->
             <div id="landscape"></div>
+            <!-- Title screen: fades out as the frog climbs (see render() in script.js) -->
             <div id="title">
-                <h1>Summer Bells</h1>
-                <h2>Frog Time</h2>
-                <h3 id="height-record"></h3>
-                <h3 id="bells-record"></h3>
-                <p class="hint-desktop"><b>Click</b> or press <b>space</b> to jump<br><b>A</b>/<b>D</b> or <b>arrows</b> to move</p>
-                <p class="hint-touch"><b>Tap</b> to jump<br><b>Hold</b> and <b>drag</b> to steer</p>
+                <h1 class="logo">
+                    <span class="logo-bell" aria-hidden="true"></span>
+                    <span class="logo-text">Summer Bells</span>
+                </h1>
+                <p class="tagline">~ Frog Time ~</p>
+                <div class="title-card">
+                    <div id="records" class="records" hidden>
+                        <div class="record" id="height-record">
+                            <span class="record-label">Best height</span>
+                            <span class="record-value">0</span>
+                        </div>
+                        <div class="record" id="bells-record">
+                            <span class="record-label">Best bells</span>
+                            <span class="record-value">0</span>
+                        </div>
+                        <div class="record" id="combo-record">
+                            <span class="record-label">Best combo</span>
+                            <span class="record-value">–</span>
+                        </div>
+                        <button id="share" class="share" type="button" aria-label="Share your records">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="18" cy="5.5" r="2.6" /><circle cx="6" cy="12" r="2.6" /><circle cx="18" cy="18.5" r="2.6" />
+                                <path d="M8.3 10.8l7.4-4M8.3 13.2l7.4 4" />
+                            </svg>
+                            <span>Share</span>
+                        </button>
+                    </div>
+                    <p class="hint hint-desktop">
+                        <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> to hop and steer
+                    </p>
+                    <p class="hint hint-touch">
+                        Hold <b>left</b> or <b>right</b> to hop and steer
+                    </p>
+                </div>
             </div>
-            <button id="mute" type="button" aria-label="Mute">🔊</button>
+            <button id="mute" class="chip" type="button" aria-label="Mute">
+                <svg class="icon-sound" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+                    <path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+                    <path class="cross" d="M16 9.5l5 5M21 9.5l-5 5" />
+                </svg>
+            </button>
+            <!-- Combo: bells in a row while still going up (see countCombo() in script.js) -->
+            <div id="combo" aria-live="polite"><span class="combo-label">Combo</span> <span class="combo-x">×</span><span id="combo-count">2</span></div>
             <div id="score">
-                <div id="height-score"></div>
-                <div id="bells-score"></div>
+                <div class="chip" title="Height">
+                    <svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l6 7h-4v9h-4v-9H6z" /></svg>
+                    <span id="height-score">0</span>
+                </div>
+                <div class="chip" title="Bells">
+                    <span class="chip-icon chip-bell" aria-hidden="true"></span>
+                    <span id="bells-score">0</span>
+                </div>
+                <div class="chip" title="Best combo this game">
+                    <span class="chip-icon chip-combo" aria-hidden="true">×</span>
+                    <span id="combo-score">0</span>
+                </div>
             </div>
             <!-- Everything that scrolls with the camera lives in #world -->
             <div id="world">
@@ -41,11 +88,22 @@
                 <div id="rabbit"></div>
             </div>
         </div>
+        <!-- Touch screens: a guide for the two controls. The whole left/right half of the screen works
+             (see Input in script.js), so these are not real buttons -->
+        <div id="controls" aria-hidden="true">
+            <div class="control control-left">
+                <svg viewBox="0 0 24 24"><path d="M15.5 4.5L7 12l8.5 7.5z" /></svg>
+            </div>
+            <div class="control control-right">
+                <svg viewBox="0 0 24 24"><path d="M8.5 4.5L17 12l-8.5 7.5z" /></svg>
+            </div>
+        </div>
     </main>
     <script src="./sky.js"></script>
     <script src="./landscape.js"></script>
     <script src="./sound.js"></script>
     <script src="./music.js"></script>
+    <script src="./share.js"></script>
     <script src="./script.js"></script>
 </body>
 </html>

@@ -11,9 +11,22 @@
     }
 }
 
+/* Cozy summer palette, shared by the page and the UI */
+:root{
+    --cream: #fff8ea;
+    --peach: #fde7c8;
+    --apricot: #f9c98f;
+    --honey: #f5b43c;
+    --sun: #ffd45c;
+    --bark: #6b4423;
+    --bark-soft: #8a6242;
+    --leaf: #4f9a3f;
+    --leaf-dark: #2f6b2a;
+}
+
 *{
-    font-family: "Schoolbell", cursive;
-    font-weight: 400;
+    font-family: "Fredoka", "Schoolbell", system-ui, sans-serif;
+    font-weight: 500;
     font-style: normal;
 }
 
@@ -29,6 +42,40 @@ body{
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+    /* Warm late-afternoon page: soft sunlight from the top, a faint polka-dot picnic pattern */
+    background:
+        radial-gradient(ellipse 80% 60% at 50% -10%, rgb(255 236 170 / 0.9), transparent 70%),
+        radial-gradient(circle, rgb(240 160 90 / 0.14) 1.5px, transparent 2px) 0 0 / 26px 26px,
+        linear-gradient(to bottom, var(--peach), #f8d3b0 60%, #f2bfa0);
+    background-color: var(--peach);
+}
+
+/* The page follows the sky: dusk and night layers over the sunny page.
+   --dusk and --night (0..1) are set on <body> by render() in script.js */
+body::before,
+body::after{
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
+body::before{
+    opacity: var(--dusk, 0);
+    background:
+        radial-gradient(ellipse 90% 55% at 50% 110%, rgb(255 170 110 / 0.8), transparent 70%),
+        radial-gradient(circle, rgb(255 220 230 / 0.16) 1.5px, transparent 2px) 0 0 / 26px 26px,
+        linear-gradient(to bottom, #6f5a9e, #c97a9c 55%, #f0a07a);
+}
+
+/* Night: deep blue with scattered stars (a 420px tile of random stars, so no visible grid) */
+body::after{
+    opacity: var(--night, 0);
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Ccircle cx='306' cy='224' r='2.1' fill='%23d4dcff' opacity='0.61'/%3E%3Ccircle cx='267' cy='343' r='1.1' fill='%23fffdf0' opacity='0.57'/%3E%3Ccircle cx='287' cy='197' r='1.1' fill='%23d4dcff' opacity='0.91'/%3E%3Ccircle cx='289' cy='270' r='0.7' fill='%23fffdf0' opacity='0.74'/%3E%3Ccircle cx='352' cy='140' r='1.2' fill='%23fffdf0' opacity='0.53'/%3E%3Ccircle cx='234' cy='306' r='0.9' fill='%23fffdf0' opacity='0.89'/%3E%3Ccircle cx='177' cy='81' r='1.7' fill='%23fffdf0' opacity='0.90'/%3E%3Ccircle cx='388' cy='216' r='1.7' fill='%23fffdf0' opacity='0.53'/%3E%3Ccircle cx='140' cy='223' r='0.8' fill='%23fffdf0' opacity='0.76'/%3E%3Ccircle cx='267' cy='266' r='1.2' fill='%23fffdf0' opacity='0.71'/%3E%3Ccircle cx='297' cy='105' r='1.1' fill='%23fffdf0' opacity='0.74'/%3E%3Ccircle cx='369' cy='47' r='0.8' fill='%23fffdf0' opacity='0.86'/%3E%3Ccircle cx='33' cy='418' r='1.7' fill='%23ffe9b0' opacity='0.56'/%3E%3Ccircle cx='58' cy='387' r='0.7' fill='%23fffdf0' opacity='0.89'/%3E%3Ccircle cx='116' cy='4' r='1.2' fill='%23fffdf0' opacity='0.57'/%3E%3Ccircle cx='311' cy='206' r='1.5' fill='%23d4dcff' opacity='0.79'/%3E%3Ccircle cx='376' cy='50' r='1.2' fill='%23fffdf0' opacity='0.69'/%3E%3Ccircle cx='9' cy='378' r='2.0' fill='%23fffdf0' opacity='0.54'/%3E%3Ccircle cx='94' cy='88' r='1.0' fill='%23d4dcff' opacity='0.73'/%3E%3Ccircle cx='209' cy='14' r='2.0' fill='%23fffdf0' opacity='0.51'/%3E%3Ccircle cx='16' cy='371' r='0.7' fill='%23fffdf0' opacity='0.88'/%3E%3Ccircle cx='104' cy='306' r='1.3' fill='%23fffdf0' opacity='0.89'/%3E%3Ccircle cx='235' cy='148' r='0.8' fill='%23fffdf0' opacity='0.76'/%3E%3Ccircle cx='83' cy='131' r='0.8' fill='%23fffdf0' opacity='0.94'/%3E%3Ccircle cx='84' cy='271' r='1.0' fill='%23fffdf0' opacity='0.52'/%3E%3Ccircle cx='202' cy='79' r='1.0' fill='%23fffdf0' opacity='0.67'/%3E%3Ccircle cx='213' cy='318' r='1.1' fill='%23fffdf0' opacity='0.63'/%3E%3Ccircle cx='85' cy='304' r='0.6' fill='%23fffdf0' opacity='0.60'/%3E%3Ccircle cx='325' cy='346' r='1.1' fill='%23d4dcff' opacity='0.91'/%3E%3Ccircle cx='320' cy='252' r='1.1' fill='%23d4dcff' opacity='0.81'/%3E%3Ccircle cx='34' cy='45' r='0.6' fill='%23ffe9b0' opacity='0.49'/%3E%3Ccircle cx='56' cy='85' r='1.9' fill='%23d4dcff' opacity='0.79'/%3E%3Ccircle cx='283' cy='325' r='0.9' fill='%23fffdf0' opacity='0.65'/%3E%3Ccircle cx='409' cy='64' r='0.6' fill='%23fffdf0' opacity='0.91'/%3E%3Ccircle cx='72' cy='33' r='0.7' fill='%23fffdf0' opacity='0.59'/%3E%3Ccircle cx='32' cy='174' r='1.0' fill='%23fffdf0' opacity='0.61'/%3E%3Ccircle cx='98' cy='388' r='1.5' fill='%23d4dcff' opacity='0.84'/%3E%3Ccircle cx='336' cy='278' r='0.9' fill='%23fffdf0' opacity='0.74'/%3E%3Ccircle cx='238' cy='303' r='0.9' fill='%23fffdf0' opacity='0.78'/%3E%3Ccircle cx='415' cy='184' r='1.1' fill='%23fffdf0' opacity='0.69'/%3E%3Ccircle cx='144' cy='371' r='1.3' fill='%23d4dcff' opacity='0.80'/%3E%3Ccircle cx='100' cy='335' r='1.3' fill='%23d4dcff' opacity='0.50'/%3E%3Ccircle cx='225' cy='186' r='1.2' fill='%23fffdf0' opacity='0.89'/%3E%3Ccircle cx='182' cy='166' r='1.2' fill='%23fffdf0' opacity='0.54'/%3E%3Ccircle cx='142' cy='287' r='0.8' fill='%23fffdf0' opacity='0.89'/%3E%3Ccircle cx='55' cy='167' r='1.7' fill='%23d4dcff' opacity='0.46'/%3E%3C/svg%3E") 0 0 / 420px 420px,
+        radial-gradient(ellipse 70% 50% at 50% -10%, rgb(90 90 160 / 0.45), transparent 70%),
+        linear-gradient(to bottom, #0d1030, #1a1f4a 60%, #2a2a5a);
 }
 
 main{
@@ -39,48 +86,346 @@ main{
     height: 100dvh;
 }
 
-/* 3:4 on wide screens; on narrow screens (phones in portrait) it fills the whole screen.
-   Game logic works in percentages and converts width <-> height, so both feel the same. */
+/* The game is always a 3:4 "postcard" (cream frame, rounded corners, warm shadow), on every screen,
+   so everybody plays in the same space: physics work in % of the game height, and the arena is
+   always 75% of its height wide. Only the size changes (--w is the width).
+   UI sizes use --u (1% of the game height), so they scale with the game, not the window. */
 #container{
-    height: 100vh;
-    height: 100dvh;
-    width: min(100vw, 75vh);
-    width: min(100vw, 75dvh);
-    border: solid 1px black;
+    --frame: 1.6vh;
+    --w: min(calc(100vw - 4vh), calc((100dvh - 6vh) * 0.75));
+    width: var(--w);
+    height: calc(var(--w) * 4 / 3);
+    flex: none;
     position: relative;
     overflow: hidden;
+    container-type: size;
+    --u: 1cqh;
+    border-radius: 3.2vh;
+    outline: var(--frame) solid color-mix(in srgb, var(--cream), #b9b4d8 calc(var(--night, 0) * 60%));
+    box-shadow:
+        0 0 0 calc(var(--frame) + 0.35vh) color-mix(in srgb, rgb(214 150 90 / 0.55), rgb(140 140 220 / 0.4) calc(var(--night, 0) * 100%)),
+        0 2.5vh 6vh calc(var(--frame) - 0.5vh) rgb(150 80 30 / 0.3),
+        inset 0 0 0 1px rgb(107 68 35 / 0.15);
 }
 
-@media (max-aspect-ratio: 3 / 4){
+/* =====================================================================
+   Touch controls: a guide for LEFT and RIGHT (the whole half of the screen works, see script.js)
+   ===================================================================== */
+
+#controls{
+    display: none;                            /* Keyboard screens don't need them */
+}
+
+.control{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 22px;
+    background: rgb(255 248 234 / 0.72);
+    border: 3px solid rgb(255 255 255 / 0.8);
+    box-shadow: 0 6px 0 rgb(214 150 90 / 0.45), 0 10px 22px rgb(150 80 30 / 0.2);
+    transition: transform 0.08s, background-color 0.08s, box-shadow 0.08s;
+}
+
+.control svg{
+    width: 34%;
+    max-width: 72px;
+    fill: var(--bark);
+    opacity: 0.8;
+}
+
+/* The control being held "sinks" and glows honey */
+#controls[data-pressed="left"] .control-left,
+#controls[data-pressed="right"] .control-right{
+    transform: translateY(5px);
+    background: rgb(255 214 120 / 0.9);
+    box-shadow: 0 1px 0 rgb(214 150 90 / 0.45), 0 0 20px rgb(255 200 80 / 0.6);
+}
+
+@media (hover: none) and (pointer: coarse){
     #container{
-        border: none;
+        --frame: 7px;
+        border-radius: 18px;
+    }
+
+    #controls{
+        display: flex;
+        gap: 14px;
     }
 }
 
+/* Phones standing up: the game on top, the two controls under it */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait){
+    main{
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 18px;
+        padding: max(16px, calc(env(safe-area-inset-top) + 8px)) 0 max(14px, env(safe-area-inset-bottom));
+        box-sizing: border-box;
+    }
+
+    #container{
+        --w: min(calc(100vw - 30px), calc((100dvh - 200px) * 0.75));
+    }
+
+    #controls{
+        flex: 1;
+        width: calc(100vw - 30px);
+        max-height: 260px;
+        min-height: 110px;
+    }
+
+    .control{
+        flex: 1;
+    }
+}
+
+/* Lying down (phones and tablets): one control on each side of the game */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape){
+    main{
+        gap: 18px;
+        padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+        box-sizing: border-box;
+    }
+
+    #container{
+        --w: min(calc((100dvh - 30px) * 0.75), calc(100vw - 280px));
+    }
+
+    #controls{
+        display: contents;                    /* The two controls sit around the game */
+    }
+
+    .control{
+        flex: 1;
+        max-width: 220px;
+        height: 55dvh;
+        align-self: center;
+    }
+
+    .control-left{
+        order: -1;
+    }
+
+    .control-right{
+        order: 1;
+    }
+}
+
+/* =====================================================================
+   Title screen
+   ===================================================================== */
+
 #title{
     position: absolute;
-    top: 30%;
+    top: 30%;                                 /* Moved up and faded out by render() in script.js */
     left: 50%;
-    transform: translateX(-50%);
+    transform: translateX(-50%) translateY(-28%);
+    width: 86%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center;
+    pointer-events: none;
 }
 
-#title h1{
-    font-size: 6vh;
+.logo{
+    position: relative;
+    line-height: 1;
+    white-space: nowrap;
 }
 
-#title h2{
-    font-size: 5vh;
-    margin-bottom: 2vh;
+.logo-text{
+    display: block;
+    font-weight: 700;
+    font-size: calc(8.4 * var(--u));
+    letter-spacing: 0.02em;
+    color: var(--sun);
+    background: linear-gradient(to bottom, #ffe58a 10%, var(--honey) 85%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-text-stroke: calc(0.55 * var(--u)) var(--bark);
+    paint-order: stroke fill;
+    filter: drop-shadow(0 calc(0.5 * var(--u)) 0 rgb(107 68 35 / 0.35)) drop-shadow(0 0 calc(2 * var(--u)) rgb(255 240 200 / 0.8));
 }
 
-#title h3{
-    font-size: 3vh;
+/* A little bell hanging off the logo, gently swinging */
+.logo-bell{
+    position: absolute;
+    top: calc(-3.4 * var(--u));
+    right: calc(-2.6 * var(--u));
+    width: calc(5 * var(--u));
+    aspect-ratio: 1 / 1;
+    background: url(../assets/images/bell.png) center / contain no-repeat;
+    transform-origin: 50% 5%;
+    animation: swing 2.6s ease-in-out infinite;
+    filter: drop-shadow(0 0 calc(0.15 * var(--u)) rgb(70 45 0 / 0.9)) drop-shadow(0 0 calc(1 * var(--u)) rgb(255 215 70 / 0.9));
 }
 
-#title p{
-    margin-top: 2vh;
-    font-size: 2.5vh;
+@keyframes swing{
+    0%, 100% { transform: rotate(16deg); }
+    50% { transform: rotate(-16deg); }
+}
+
+.tagline{
+    margin-top: calc(0.6 * var(--u));
+    font-family: "Schoolbell", cursive;
+    font-size: calc(4.2 * var(--u));
+    color: var(--leaf-dark);
+    text-shadow:
+        0 0 calc(0.6 * var(--u)) var(--cream), 0 0 calc(0.6 * var(--u)) var(--cream),
+        0 0 calc(1.6 * var(--u)) rgb(255 250 235 / 0.9);
+}
+
+/* Records and controls on a frosted cream card */
+.title-card{
+    margin-top: calc(2.4 * var(--u));
+    padding: calc(1.8 * var(--u)) calc(2.4 * var(--u));
+    border-radius: calc(2.4 * var(--u));
+    background: rgb(255 248 234 / 0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: calc(0.25 * var(--u)) solid rgb(255 255 255 / 0.7);
+    box-shadow: 0 calc(0.8 * var(--u)) calc(2.4 * var(--u)) rgb(120 70 30 / 0.18);
+    color: var(--bark);
+}
+
+.records{
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: calc(1 * var(--u));
+    margin-bottom: calc(1.6 * var(--u));
+}
+
+/* Share the records (a picture with the sky at the best height, see share.js).
+   Full row under the records; only clickable with the frog on the ground (#title.idle) */
+.share{
+    flex-basis: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: calc(0.8 * var(--u));
+    height: calc(4.4 * var(--u));
+    margin-top: calc(0.4 * var(--u));
+    border: none;
+    border-radius: calc(2.2 * var(--u));
+    font-size: calc(2.2 * var(--u));
+    font-weight: 600;
+    color: var(--bark);
+    background: linear-gradient(to bottom, #ffe58a, var(--honey));
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(180 100 20 / 0.35), 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(150 80 30 / 0.2);
+    cursor: pointer;
+}
+
+#title.idle .share{
+    pointer-events: auto;
+}
+
+.share:hover{
+    filter: brightness(1.05);
+}
+
+.share:focus-visible{
+    outline: calc(0.3 * var(--u)) solid var(--bark);
+    outline-offset: calc(0.2 * var(--u));
+}
+
+.share svg{
+    width: calc(2.4 * var(--u));
+    height: calc(2.4 * var(--u));
+    fill: var(--bark);
+    stroke: var(--bark);
+    stroke-width: 2;
+}
+
+.share.busy{
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.records[hidden]{
+    display: none;
+}
+
+.record{
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: calc(13 * var(--u));
+    padding: calc(0.9 * var(--u)) calc(1.6 * var(--u));
+    border-radius: calc(1.6 * var(--u));
+    background: linear-gradient(to bottom, #fff3d1, #ffe2a6);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(214 150 60 / 0.35);
+}
+
+.record-label{
+    font-size: calc(1.7 * var(--u));
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--bark-soft);
+}
+
+.record-value{
+    font-size: calc(3.6 * var(--u));
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--bark);
+}
+
+/* Just beaten on the last try */
+.record.new::after{
+    content: 'new!';
+    position: absolute;
+    top: calc(-1.2 * var(--u));
+    right: calc(-1.2 * var(--u));
+    padding: calc(0.2 * var(--u)) calc(0.9 * var(--u));
+    border-radius: calc(1 * var(--u));
+    font-size: calc(1.6 * var(--u));
+    font-weight: 600;
+    color: white;
+    background: #ef7d57;
+    transform: rotate(10deg);
+    box-shadow: 0 calc(0.3 * var(--u)) calc(0.6 * var(--u)) rgb(150 60 20 / 0.3);
+    animation: pop 1.4s ease-in-out infinite;
+}
+
+@keyframes pop{
+    0%, 100% { transform: rotate(10deg) scale(1); }
+    50% { transform: rotate(10deg) scale(1.12); }
+}
+
+.hint{
+    font-size: calc(2.3 * var(--u));
+    line-height: 1.5;
+    color: var(--bark);
+}
+
+.hint-row{
+    display: block;
+}
+
+.hint b{
+    font-weight: 700;
+}
+
+kbd{
+    display: inline-block;
+    min-width: calc(3 * var(--u));
+    margin: 0 calc(0.15 * var(--u));
+    padding: 0 calc(0.7 * var(--u));
+    border-radius: calc(0.8 * var(--u));
+    font-size: calc(1.9 * var(--u));
+    font-weight: 600;
+    line-height: calc(2.9 * var(--u));
+    text-align: center;
+    background: white;
+    color: var(--bark);
+    border: calc(0.2 * var(--u)) solid rgb(107 68 35 / 0.35);
+    box-shadow: 0 calc(0.3 * var(--u)) 0 rgb(107 68 35 / 0.35);
 }
 
 /* Show the right instructions for the device */
@@ -97,14 +442,133 @@ main{
     }
 }
 
+/* =====================================================================
+   HUD: score and mute button, as small frosted chips
+   ===================================================================== */
+
+.chip{
+    display: flex;
+    align-items: center;
+    gap: calc(0.8 * var(--u));
+    height: calc(4.6 * var(--u));
+    padding: 0 calc(1.5 * var(--u));
+    border-radius: calc(2.3 * var(--u));
+    font-size: calc(2.6 * var(--u));
+    font-weight: 600;
+    color: var(--bark);
+    background: rgb(255 248 234 / 0.8);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: calc(0.2 * var(--u)) solid rgb(255 255 255 / 0.75);
+    box-shadow: 0 calc(0.4 * var(--u)) calc(1.2 * var(--u)) rgb(120 70 30 / 0.18);
+    transition: background-color 1.2s, color 1.2s, border-color 1.2s;
+}
+
+/* On a dark sky (set by render() in script.js) the chips turn into dusky glass */
+#container.night .chip{
+    color: #ffeec4;
+    background: rgb(30 30 60 / 0.55);
+    border-color: rgb(255 238 196 / 0.25);
+}
+
+.chip-icon{
+    width: calc(2.6 * var(--u));
+    height: calc(2.6 * var(--u));
+    flex: none;
+    fill: var(--leaf);
+}
+
+#container.night .chip-icon{
+    fill: #9fd88a;
+}
+
+.chip-bell{
+    background: url(../assets/images/bell.png) center / contain no-repeat;
+}
+
+/* Best combo this game: an "×" like the combo counter */
+.chip-combo{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: calc(2.6 * var(--u));
+    font-weight: 700;
+    line-height: 1;
+    color: #d9573a;
+}
+
+#container.night .chip-combo{
+    color: #ff9a76;
+}
+
 #score{
     position: absolute;
-    top: 0;
-    right: 0;
-    text-align: right;
-    padding: 1.5vh;
-    font-size: 2.5vh;
-    z-index: 1;                               /* Above the world layer */
+    top: calc(1.8 * var(--u));
+    right: calc(1.8 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: calc(0.9 * var(--u));
+    z-index: 2;                               /* Above the world layer */
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;                               /* Hidden until the first bell of the game (.visible) */
+    transform: translateY(calc(-1 * var(--u)));
+    transition: opacity 0.4s, transform 0.4s;
+}
+
+#score.visible{
+    opacity: 1;
+    transform: none;
+}
+
+/* Sound on/off (top-left, above everything) */
+#mute{
+    position: absolute;
+    top: calc(1.8 * var(--u));
+    left: calc(1.8 * var(--u));
+    z-index: 3;
+    width: calc(4.6 * var(--u));
+    padding: 0;
+    justify-content: center;
+    cursor: pointer;
+}
+
+#mute:hover{
+    transform: scale(1.06);
+}
+
+#mute:focus-visible{
+    outline: calc(0.3 * var(--u)) solid var(--honey);
+    outline-offset: calc(0.3 * var(--u));
+}
+
+#mute svg{
+    width: calc(2.8 * var(--u));
+    height: calc(2.8 * var(--u));
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+#mute .waves,
+#mute .cross{
+    fill: none;
+}
+
+#mute .cross,
+#mute.muted .waves{
+    display: none;
+}
+
+#mute.muted .cross{
+    display: inline;
+}
+
+#mute.muted{
+    opacity: 0.75;
 }
 
 /* Background layer, fixed to the screen (see sky.js). First in the container, so it is painted first */
@@ -148,25 +612,6 @@ main{
     box-shadow:
         0 0 3vh 1vh rgb(255 255 230 / 0.35),
         0 0 10vh 4vh rgb(200 220 255 / 0.15);
-}
-
-/* Sound on/off (top-left, above everything) */
-#mute{
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 2;
-    padding: 1.5vh;
-    font-size: 3vh;
-    line-height: 1;
-    background: none;
-    border: none;
-    cursor: pointer;
-    opacity: 0.75;
-}
-
-#mute:hover{
-    opacity: 1;
 }
 
 /* Parallax scenery between the sky and the game (see landscape.js) */
@@ -241,6 +686,7 @@ main{
     position: absolute;
     inset: 0;
     z-index: 0;
+    pointer-events: none;                     /* Clicks go through to the title's buttons (controls listen on the document) */
     will-change: transform;
 }
 
@@ -322,9 +768,30 @@ main{
     z-index: 15;
 }
 
+/* Beam that chases a moving bell (high up), so it bends: drawn by updateCurvedBeams() in script.js.
+   Covers the world box in % coordinates; the line keeps its pixel width (non-scaling stroke) */
+.beam-curve{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 15;
+    filter: drop-shadow(0 0 4px rgb(255 220 100 / 0.9));
+}
+
+.beam-curve polyline{
+    fill: none;
+    stroke: #fff6b0;
+    stroke-width: 4px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Ground: grass blades and daisies drawn by landscape.js (the SVG sticks up above the floor) */
 #floor{
     height: 2.5%;
-    background-image: linear-gradient(to top, #005500, #009900);
     width: 100%;
     position: absolute;
     bottom: 0;
@@ -336,4 +803,101 @@ main{
     border-radius: 50%;
     pointer-events: none;
     z-index: 30;
+}
+
+#floor svg{
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 220%;
+    display: block;
+}
+
+/* Faces of the frog (chosen by rabbitFace() in script.js) */
+#rabbit[data-face="boost"]{
+    background-image: url(../assets/images/frog-boost.png);
+}
+
+#rabbit[data-face="fall"]{
+    background-image: url(../assets/images/frog-fall.png);
+}
+
+/* Golden echoes left behind by the frog after a bell boost (see leaveTrail() in script.js).
+   The silhouette is the sprite used as a mask (on ::before); the glow is on the element itself,
+   because a mask would also cut off a glow on the same element */
+.frog-echo{
+    position: absolute;
+    aspect-ratio: 1 / 1;
+    height: 5%;
+    transform: translateX(-50%);
+    z-index: 99;                              /* Just behind the frog */
+    pointer-events: none;
+    filter: drop-shadow(0 0 0.5vh rgb(255 205 60 / 0.95)) drop-shadow(0 0 1.4vh rgb(255 180 40 / 0.6));
+}
+
+.frog-echo::before{
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, #fffbe0, #ffe066 55%, #ffb627);
+    -webkit-mask: url(../assets/images/frog-boost.png) center / 100% no-repeat;
+    mask: url(../assets/images/frog-boost.png) center / 100% no-repeat;
+}
+
+/* In free fall: pale, windy echoes of the desperate frog */
+.frog-echo.falling{
+    filter: drop-shadow(0 0 0.5vh rgb(190 225 255 / 0.9)) drop-shadow(0 0 1.2vh rgb(150 200 255 / 0.5));
+}
+
+.frog-echo.falling::before{
+    background: linear-gradient(to bottom, #ffffff, #d8ecff 55%, #a9d1ff);
+    -webkit-mask-image: url(../assets/images/frog-fall.png);
+    mask-image: url(../assets/images/frog-fall.png);
+}
+
+/* Combo counter, top center: shows from x2 on, pops on each new bell (see countCombo() in script.js) */
+#combo{
+    position: absolute;
+    top: calc(1.8 * var(--u));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: flex;
+    align-items: baseline;
+    gap: calc(0.3 * var(--u));
+    padding: calc(0.4 * var(--u)) calc(1.8 * var(--u));
+    border-radius: calc(2.6 * var(--u));
+    background: linear-gradient(to bottom, #ffe58a, var(--honey));
+    border: calc(0.25 * var(--u)) solid rgb(255 255 255 / 0.85);
+    box-shadow: 0 0 calc(2 * var(--u)) rgb(255 200 70 / 0.7), 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(120 70 30 / 0.25);
+    color: var(--bark);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s;
+}
+
+#combo.visible{
+    opacity: 1;
+    transition: opacity 0.1s;
+}
+
+.combo-label{
+    font-size: calc(1.9 * var(--u));
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.combo-x{
+    font-size: calc(2.4 * var(--u));
+    font-weight: 700;
+    color: #d9573a;
+}
+
+#combo-count{
+    font-size: calc(3.4 * var(--u));
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
