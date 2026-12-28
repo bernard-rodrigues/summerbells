@@ -69,7 +69,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let steerTargetX = null;              // Horizontal position (% of width) the rabbit moves towards
     let heightPerWidth = 4 / 3;           // Container height / width, updated on resize
     let lastFrameTime = null;
-
     // --- DOM Element References ---
     const container = document.getElementById('container');
     const world = document.getElementById('world');
@@ -84,6 +83,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Sky (see sky.js) ---
     const sky = createSky(container);
     const landscape = createLandscape(container);         // Parallax scenery (see landscape.js)
+    const sound = createSound();                          // Synthesized sound effects (see sound.js)
+
+    // Mute button (and the M key): its pointerdown must not reach the document, or it would jump
+    const muteButton = document.getElementById('mute');
+    const showMuteState = (muted) => {
+        muteButton.textContent = muted ? '🔇' : '🔊';
+        muteButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+    };
+    muteButton.addEventListener('pointerdown', (event) => event.stopPropagation());
+    muteButton.addEventListener('click', () => {
+        sound.toggleMute();
+        muteButton.blur();                                // So the space bar keeps jumping
+    });
+    sound.onMuteChange(showMuteState);
+    showMuteState(sound.isMuted());
     // Debug: index.html?sky=12500 shows the sky as if the rabbit were 12500 higher
     const skyPreviewOffset = parseFloat(new URLSearchParams(location.search).get('sky')) || 0;
 
@@ -348,6 +362,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const activateBell = (bell) => {
         state.bellsPoints += 1;
 
+        // Yellow bells play a note of the bell melody; expiring ones play the rescue sound
+        if (bell.expiring) sound.purpleBell();
+        else sound.yellowBell();
+
         const center = bellCenter(bell);
         burst(center.x, center.y, { count: 20, spread: 20 });
         bell.el.remove();
@@ -421,6 +439,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.jumpElapsed = 0;
         state.jumpStartY = 0;
         state.jumpVelocity = jumpSpeed;
+        sound.jump();
     };
 
     /** Puts the rabbit back on the ground where it is, keeping the bells as they are */
@@ -562,7 +581,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (key === 'a' || key === 'ArrowLeft' || key === 'd' || key === 'ArrowRight') {
             keysPressed[key] = true;
         } else if (key === ' ' || key === 'Spacebar') {
+            event.preventDefault();                           // Don't "click" a focused button
             startJump();
+        } else if (key === 'm' || key === 'M') {
+            sound.toggleMute();
         }
     });
 

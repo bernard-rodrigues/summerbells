@@ -12,6 +12,7 @@ and open it in a browser; on a phone, use the computer's local IP on the same Wi
 - **Click**, **Spacebar** or **tap**: jump (when the frog is on the ground)
 - **A / D** or **Left / Right arrows**: move sideways
 - **Touch screens**: hold and drag a finger to steer — the frog moves towards the finger
+- **M** or the speaker button (top-left): sound on/off (remembered between visits)
 
 ## Bell Rules
 - The game starts with a single bell.
@@ -75,6 +76,16 @@ Nothing of the ground is left by the time the stars appear.
 Lighting: colors blend through day → golden hour (5000) → dusk (7500) → night (9500), and
 far layers are mixed with the sky color (haze). Shapes are SVG generated from fixed random
 seeds for the container's size (rebuilt on resize); colors are CSS variables on `#landscape`.
+
+## Sound (`sound.js`)
+All sounds are synthesized with the Web Audio API — there are no audio files:
+- **Yellow bell**: a bright bell (inharmonic partials and a light reverb). Each yellow bell plays
+  a note drawn from a 6-note major pentatonic (C D E G A C): never the current note again, and
+  nearby notes are more likely than big leaps, so a run of bells "dances" like a little melody.
+- **Purple bell** (rescue): a glassy rising arpeggio with vibrato and slightly detuned voices.
+- **Jump from the ground**: a short rising "bloop".
+
+Browsers only allow audio after a user gesture, so the audio starts on the first tap, click or key.
 
 ## Code Structure (`script.js`)
 - **World coordinates**: `x` in % of the container width, `y` in % of the container height above
