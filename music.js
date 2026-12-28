@@ -14,7 +14,7 @@
  * Works with a live AudioContext (schedule() is called a few seconds ahead, repeatedly)
  * or an OfflineAudioContext (schedule() once until the end) to render previews.
  *
- * Usage: const ambience = SummerAmbience.create(ctx, destination);
+ * Usage: const ambience = SummerAmbience.create(ctx, destination, sharedReverb);
  *        ambience.start(time); ambience.schedule(untilTime); ambience.setHeight(height);
  */
 const SummerAmbience = (() => {
@@ -44,8 +44,8 @@ const SummerAmbience = (() => {
     const progress = (value, start, end) => Math.min(Math.max((value - start) / (end - start), 0), 1);
     const midiToFrequency = (note) => 440 * Math.pow(2, (note - 69) / 12);
 
-    const create = (ctx, destination) => {
-        const output = SummerSynths.buildOutput(ctx, destination, MUSIC_DISTANCE);
+    const create = (ctx, destination, sharedReverb = null) => {
+        const output = SummerSynths.buildOutput(ctx, destination, MUSIC_DISTANCE, sharedReverb);
 
         const musicBus = ctx.createGain();
         musicBus.gain.value = 0;                           // Fades in on start()

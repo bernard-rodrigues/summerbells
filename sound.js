@@ -141,14 +141,20 @@ const SummerSynths = (() => {
         cutoff: [14000, 3500], dry: [0.85, 0.5], wet: [0.6, 1],
     };
 
+    // The one reverb shared by everything in the game (a convolver is the heaviest node in Web Audio:
+    // three long ones overloaded phones, and the sound crackled and dropped out)
+    const SHARED_REVERB = { seconds: 4.5, curve: 2.5 };
+
     /**
      * Output chain that sounds near on the ground and far away up high:
      *   input -> lowpass (closes with distance: the air takes the highs first) -> dry -> destination
-     *   input -> reverb (more of it with distance: more "room", less source)  -> wet -> destination
+     *   input -> wet (more of it with distance: more "room", less source) -> reverb -> destination
      * @param {object} profile - cutoff/dry/wet as [ground, space] pairs, plus the reverb shape
+     * @param {AudioNode} [sharedReverb] - a reverb already connected to the destination; without
+     *   one, the chain builds its own (offline renders)
      * @returns {{ input: AudioNode, setDistance: (distance: number) => void }} distance from 0 to 1
      */
-    const buildOutput = (ctx, destination, profile = EFFECTS_DISTANCE) => {
+    const buildOutput = (ctx, destination, profile = EFFECTS_DISTANCE, sharedReverb = null) => {
         const input = ctx.createGain();
         const lowpass = ctx.createBiquadFilter();
         lowpass.type = 'lowpass';
@@ -159,7 +165,12 @@ const SummerSynths = (() => {
 
         const wet = ctx.createGain();
         wet.gain.value = profile.wet[0];
-        input.connect(buildReverb(ctx, profile.reverbSeconds, profile.reverbCurve)).connect(wet).connect(destination);
+        let reverb = sharedReverb;
+        if (!reverb) {
+            reverb = buildReverb(ctx, profile.reverbSeconds, profile.reverbCurve);
+            reverb.connect(destination);
+        }
+        input.connect(wet).connect(reverb);
 
         const setDistance = (distance) => {
             const time = ctx.currentTime;
@@ -174,7 +185,7 @@ const SummerSynths = (() => {
     /** Height (same unit as the score) -> distance from the ground, 0..1. Changes are felt early. */
     const distanceAt = (height) => Math.pow(Math.min(Math.max(height / 11000, 0), 1), 0.7);
 
-    return { yellowBell, purpleBell, jump, buildOutput, buildReverb, distanceAt, nextNote, BELL_DISTANCE };
+    return { yellowBell, purpleBell, jump, buildOutput, buildReverb, distanceAt, nextNote, BELL_DISTANCE, SHARED_REVERB };
 })();
 
 function createSound() {
@@ -195,15 +206,24 @@ function createSound() {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) return null;
         if (!ctx) {
-            ctx = new AudioContextClass();
+            // 'balanced': a slightly bigger audio buffer than the default, so a busy moment on a phone
+            // doesn't run out of time (crackles); still quick enough for the bells
+            try {
+                ctx = new AudioContextClass({ latencyHint: 'balanced' });
+            } catch {
+                ctx = new AudioContextClass();
+            }
             master = ctx.createGain();
             master.gain.value = muted ? 0 : VOLUME;
             master.connect(ctx.destination);
-            effects = SummerSynths.buildOutput(ctx, master);
-            bells = SummerSynths.buildOutput(ctx, master, SummerSynths.BELL_DISTANCE);
+            const { seconds, curve } = SummerSynths.SHARED_REVERB;
+            const reverb = SummerSynths.buildReverb(ctx, seconds, curve);
+            reverb.connect(master);
+            effects = SummerSynths.buildOutput(ctx, master, undefined, reverb);
+            bells = SummerSynths.buildOutput(ctx, master, SummerSynths.BELL_DISTANCE, reverb);
 
             // Background music: keeps scheduling a few seconds ahead
-            ambience = SummerAmbience.create(ctx, master);
+            ambience = SummerAmbience.create(ctx, master, reverb);
             ambience.setHeight(height);
             ambience.start(ctx.currentTime + 0.1);
             setInterval(() => ambience.schedule(ctx.currentTime + 3), 500);
