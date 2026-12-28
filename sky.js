@@ -82,21 +82,31 @@ function createSky(container) {
         element.style.top = `${ORBIT.centerTop - ORBIT.radiusY * Math.sin(angle)}%`;
     };
 
-    const updateSunAndMoon = (height) => {
+    /** Where the sun and the moon are at a height (shared by the live sky and the snapshots) */
+    const skyAt = (height) => {
         // Sun: from the top-center down the left side of the arc; slowly at first, then faster,
         // changing color as it sets. Still low on the screen while the moon starts rising (7500-9000).
         const sunset = progress(height, 0, SUNSET_END);
         const sunsetEased = sunset * sunset;
-        sun.style.display = sunset === 1 ? 'none' : '';
-        placeOnOrbit(sun, lerp(90, 180, sunsetEased));
-        sun.style.setProperty('--sun-hue', lerp(52, 10, sunsetEased).toFixed(1));
-        sun.style.transform = `translate(-50%, -50%) scale(${lerp(1, 1.35, sunset).toFixed(3)})`;
-
         // Moon: the mirrored path, from the bottom-right up to the top-center, slowing down near the top
         const moonrise = progress(height, MOON_START, MOON_END);
-        moon.style.display = moonrise === 0 ? 'none' : '';
-        placeOnOrbit(moon, lerp(0, 90, 1 - Math.pow(1 - moonrise, 2)));
-        moon.style.opacity = progress(height, MOON_START, MOON_START + 800).toFixed(3);
+        return {
+            lightness: height < SKY_BLACK ? 100 - (height / SKY_BLACK) * 100 : 0,
+            sun: { visible: sunset < 1, angle: lerp(90, 180, sunsetEased), hue: lerp(52, 10, sunsetEased), scale: lerp(1, 1.35, sunset) },
+            moon: { visible: moonrise > 0, angle: lerp(0, 90, 1 - Math.pow(1 - moonrise, 2)), opacity: progress(height, MOON_START, MOON_START + 800) },
+        };
+    };
+
+    const updateSunAndMoon = (height) => {
+        const { sun: s, moon: m } = skyAt(height);
+        sun.style.display = s.visible ? '' : 'none';
+        placeOnOrbit(sun, s.angle);
+        sun.style.setProperty('--sun-hue', s.hue.toFixed(1));
+        sun.style.transform = `translate(-50%, -50%) scale(${s.scale.toFixed(3)})`;
+
+        moon.style.display = m.visible ? '' : 'none';
+        placeOnOrbit(moon, m.angle);
+        moon.style.opacity = m.opacity.toFixed(3);
     };
 
     // --- Stars and shooting stars (canvas) ---
@@ -208,5 +218,69 @@ function createSky(container) {
         return lightness;
     };
 
-    return { update };
+    /**
+     * Paints the sky as it looks at `height` on a canvas (width W, height H): sky color, sun or moon
+     * on their arcs, stars. Used for the share card, so the picture proves the height reached.
+     */
+    const drawSnapshot = (g, W, H, height) => {
+        const { lightness, sun: s, moon: m } = skyAt(height);
+        g.fillStyle = `hsl(200, 100%, ${lightness.toFixed(2)}%)`;
+        g.fillRect(0, 0, W, H);
+        const onOrbit = (angleDegrees) => {
+            const angle = angleDegrees * Math.PI / 180;
+            return { x: (ORBIT.centerX + ORBIT.radiusX * Math.cos(angle)) / 100 * W, y: (ORBIT.centerTop - ORBIT.radiusY * Math.sin(angle)) / 100 * H };
+        };
+        const glow = (x, y, radius, color) => {
+            const halo = g.createRadialGradient(x, y, 0, x, y, radius);
+            halo.addColorStop(0, color);
+            halo.addColorStop(1, 'transparent');
+            g.fillStyle = halo;
+            g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+        };
+
+        // Stars (frozen mid-twinkle)
+        const scale = H / 800;
+        for (const star of stars) {
+            const fade = clamp((height - star.appearAt) / STAR_FADE, 0, 1);
+            if (fade === 0) continue;
+            const y = (((star.y + height * STAR_PARALLAX) % 1.1) - 0.05) * H;
+            g.globalAlpha = fade * (0.65 + 0.35 * Math.sin(star.phase));
+            g.fillStyle = star.color;
+            g.beginPath();
+            g.arc(star.x * W, y, star.radius * scale, 0, Math.PI * 2);
+            g.fill();
+        }
+        g.globalAlpha = 1;
+
+        if (m.visible) {
+            const { x, y } = onOrbit(m.angle);
+            const r = H * 0.04;
+            g.globalAlpha = m.opacity;
+            glow(x, y, r * 3.2, 'rgba(255, 255, 230, 0.35)');
+            const face = g.createRadialGradient(x - r * 0.2, y - r * 0.2, 0, x, y, r * 1.2);
+            face.addColorStop(0, '#fffdf0');
+            face.addColorStop(1, '#e6e2cc');
+            g.fillStyle = face;
+            g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+            g.fillStyle = 'rgba(0, 0, 0, 0.08)';
+            for (const [cx, cy, cr] of [[-0.32, -0.32, 0.18], [0.26, 0.14, 0.26], [-0.16, 0.48, 0.12]]) {
+                g.beginPath(); g.arc(x + cx * r, y + cy * r, cr * r, 0, Math.PI * 2); g.fill();
+            }
+            g.globalAlpha = 1;
+        }
+
+        if (s.visible) {
+            const { x, y } = onOrbit(s.angle);
+            const r = H * 0.055 * s.scale;
+            glow(x, y, r * 4, `hsla(${s.hue}, 100%, 60%, 0.45)`);
+            const face = g.createRadialGradient(x, y, 0, x, y, r);
+            face.addColorStop(0, `hsl(${s.hue}, 100%, 78%)`);
+            face.addColorStop(0.7, `hsl(${s.hue}, 100%, 58%)`);
+            face.addColorStop(1, `hsl(${s.hue}, 100%, 58%)`);
+            g.fillStyle = face;
+            g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+        }
+    };
+
+    return { update, drawSnapshot };
 }
