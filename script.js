@@ -116,6 +116,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const bellsRecordDisplay = document.querySelector('#bells-record .record-value');
     const comboRecordDisplay = document.querySelector('#combo-record .record-value');
     const lastGameDisplay = document.getElementById('last-game');
+    const lastHeightDisplay = document.getElementById('last-height');
+    const lastBellsDisplay = document.getElementById('last-bells');
+    const lastComboDisplay = document.getElementById('last-combo');
     const rescueModal = document.getElementById('rescue');
     const rescueText = document.getElementById('rescue-text');
     const rescueBarFill = document.getElementById('rescue-bar-fill');
@@ -666,11 +669,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const boostFaceTime = 450;            // ms of the "wow" face after touching a bell
 
     // Trails that show the speed: echoes of the frog left behind, fading out.
-    //   - boost: golden echoes right after a bell pushes the frog up (stronger at first);
+    //   - boost: golden echoes right after a bell pushes the frog up (stronger at first),
+    //     turning multicoloured while a combo runs (each echo the next hue of the palette);
     //   - fall: pale "wind" echoes in free fall (stronger the faster it falls).
     const trailTime = 380;                // ms after a boost during which golden echoes are left
     const trailInterval = 35;             // ms between echoes
+    const comboHues = [45, 18, 338, 272, 205, 158, 92];   // Gold -> coral -> pink -> violet -> blue -> mint -> lime
     let lastEchoAt = 0;
+    let comboEchoCount = 0;
 
     const leaveTrail = (now, face) => {
         const boosting = state.isJumping && fromBellBoost() && state.jumpElapsed < trailTime;
@@ -683,7 +689,13 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 0.6 * (1 - state.jumpElapsed / trailTime) + 0.25
             : clamp(speed / baseBoostSpeed, 0.15, 1) * 0.7;
         const echo = document.createElement('div');
-        echo.className = boosting ? 'frog-echo' : 'frog-echo falling';
+        const inCombo = boosting && state.combo >= 2;
+        echo.className = boosting ? (inCombo ? 'frog-echo combo' : 'frog-echo') : 'frog-echo falling';
+        if (inCombo) {
+            // One custom property per echo: the gradient and the glow read it (see style.css),
+            // so colouring the trail costs no extra filter or animation
+            echo.style.setProperty('--echo-hue', comboHues[comboEchoCount++ % comboHues.length]);
+        }
         echo.style.left = `${state.x}%`;
         echo.style.bottom = `${state.y}%`;
         world.appendChild(echo);
@@ -741,8 +753,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const last = readLastGame();
         lastGameDisplay.hidden = !last;                   // Nothing to show before the first game
         if (last) {
-            lastGameDisplay.textContent =
-                `Last game · height ${last.height} · bells ${last.bells} · combo ×${last.combo}`;
+            lastHeightDisplay.textContent = last.height;
+            lastBellsDisplay.textContent = last.bells;
+            lastComboDisplay.textContent = last.combo;
         }
     };
 

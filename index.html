@@ -51,8 +51,25 @@
                             <span>Share</span>
                         </button>
                     </div>
-                    <!-- The game just played, next to the records (hidden until the first one) -->
-                    <p id="last-game" class="last-game" hidden></p>
+                    <!-- The game just played, in a card like the records, with the score
+                         panel's symbols instead of words (hidden until the first game) -->
+                    <div id="last-game" class="last-game" hidden>
+                        <span class="record-label">Last Game</span>
+                        <div class="last-game-stats">
+                            <span class="last-game-stat" title="Height">
+                                <svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l6 7h-4v9h-4v-9H6z" /></svg>
+                                <span id="last-height">0</span>
+                            </span>
+                            <span class="last-game-stat" title="Bells">
+                                <span class="chip-icon chip-bell" aria-hidden="true"></span>
+                                <span id="last-bells">0</span>
+                            </span>
+                            <span class="last-game-stat" title="Best combo">
+                                <span class="chip-icon chip-combo" aria-hidden="true">×</span>
+                                <span id="last-combo">0</span>
+                            </span>
+                        </div>
+                    </div>
                     <p class="hint hint-desktop">
                         <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> to hop and steer
                     </p>

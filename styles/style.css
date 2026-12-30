@@ -852,6 +852,17 @@ kbd{
     mask: url(../assets/images/frog-boost.png) center / 100% no-repeat;
 }
 
+/* In a combo: the spectrum behind the frog turns multicoloured, one hue per echo
+   (set as --echo-hue by leaveTrail() in script.js). Same two drop-shadows as the
+   golden trail, just recoloured — no extra filter cost on weak phones */
+.frog-echo.combo{
+    filter: drop-shadow(0 0 0.5vh hsl(var(--echo-hue) 100% 65% / 0.95)) drop-shadow(0 0 1.4vh hsl(var(--echo-hue) 100% 55% / 0.6));
+}
+
+.frog-echo.combo::before{
+    background: linear-gradient(to bottom, hsl(var(--echo-hue) 100% 92%), hsl(var(--echo-hue) 100% 72%) 55%, hsl(var(--echo-hue) 95% 55%));
+}
+
 /* In free fall: pale, windy echoes of the desperate frog */
 .frog-echo.falling{
     filter: drop-shadow(0 0 0.5vh rgb(190 225 255 / 0.9)) drop-shadow(0 0 1.2vh rgb(150 200 255 / 0.5));
@@ -909,17 +920,35 @@ kbd{
     font-variant-numeric: tabular-nums;
 }
 
-/* The game just played, one quiet line under the records (see showRecords() in script.js) */
+/* The game just played, in a card like the records above it, with the score
+   panel's symbols instead of words (see showRecords() in script.js) */
 .last-game{
-    margin-bottom: calc(1.4 * var(--u));
-    padding: calc(0.7 * var(--u)) calc(1.6 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(0.4 * var(--u));
+    margin-bottom: calc(1.6 * var(--u));
+    padding: calc(0.9 * var(--u)) calc(1.6 * var(--u));
     border-radius: calc(1.6 * var(--u));
-    font-size: calc(2.1 * var(--u));
-    font-weight: 600;
+    background: linear-gradient(to bottom, #fff3d1, #ffe2a6);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(214 150 60 / 0.35);
     color: var(--bark);
-    background: rgb(255 255 255 / 0.55);
-    box-shadow: inset 0 0 0 calc(0.2 * var(--u)) rgb(214 150 60 / 0.35);
     font-variant-numeric: tabular-nums;
+}
+
+.last-game-stats{
+    display: flex;
+    justify-content: center;
+    gap: calc(3 * var(--u));
+}
+
+.last-game-stat{
+    display: flex;
+    align-items: center;
+    gap: calc(0.7 * var(--u));
+    font-size: calc(3 * var(--u));
+    font-weight: 700;
+    line-height: 1.1;
 }
 
 .last-game[hidden]{
