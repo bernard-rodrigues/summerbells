@@ -1,26 +1,37 @@
 /**
  * Sound effects, synthesized with the Web Audio API (no audio files).
  *
- *   - Yellow bell: an ethereal bell with long overlapping tails and its own big reverb (only a hint
- *     of metallic partials, a slow shimmer on top). Each bell plays a note
- *     drawn from a 6-note major pentatonic (C D E G A C), never the same note twice in a row and
- *     preferring nearby notes, so a run of bells "dances" like a little melody.
+ *   - Yellow bell: an ethereal bell with long overlapping tails and a big reverb (a slow
+ *     shimmer on top). Each bell plays a note drawn from a 6-note major pentatonic
+ *     (C D E G A C), never the same note twice in a row and preferring nearby notes, so a
+ *     run of bells "dances" like a little melody. At most three bells ring at once: in a
+ *     fast combo the oldest tail is closed early instead of piling up voices.
  *   - Purple (expiring) bell: a glassy, "magical" rescue: a quick rising Am7 arpeggio (same scale) with vibrato
  *     and slightly detuned voices.
  *   - Jump from the ground: a short rising "bloop".
  *
+ * Everything shares one short reverb (see SHARED_REVERB) and the context runs at 32 kHz:
+ * a convolver is the heaviest node in Web Audio, and this material has nothing to say
+ * above 16 kHz, so weak phones get a third of the audio cost back for free.
+ *
  * Browsers only allow audio after a user gesture, so the audio context is created/resumed on the
- * first tap, click or key press. Mute state is saved in localStorage.
+ * first tap, click or key press. Mute state is saved in localStorage, and muting suspends
+ * the context outright — silencing the master gain would still render every node.
  *
  * The synth functions take (context, output, time) so they can also be rendered offline.
  */
 const SummerSynths = (() => {
     const semitones = (frequency, steps) => frequency * Math.pow(2, steps / 12);
 
-    /** One oscillator with an attack/decay envelope (and an optional pitch glide or vibrato) */
+    /**
+     * One oscillator with an attack/decay envelope (and an optional pitch glide or vibrato).
+     * Vibrato can be an amount (its own LFO) or a shared LFO node passed as vibratoSource,
+     * for synths with many voices that would otherwise each carry an LFO.
+     * Returns a handle whose fadeOut(time) closes the voice early.
+     */
     const voice = (ctx, output, {
         type = 'sine', frequency, start, attack = 0.005, decay, gain,
-        detune = 0, glideTo = null, glideTime = 0, vibrato = 0,
+        detune = 0, glideTo = null, glideTime = 0, vibrato = 0, vibratoSource = null,
     }) => {
         const oscillator = ctx.createOscillator();
         oscillator.type = type;
@@ -28,14 +39,19 @@ const SummerSynths = (() => {
         oscillator.frequency.setValueAtTime(frequency, start);
         if (glideTo) oscillator.frequency.exponentialRampToValueAtTime(glideTo, start + glideTime);
 
-        if (vibrato > 0) {
-            const lfo = ctx.createOscillator();
+        let lfo = null;
+        if (vibrato > 0 || vibratoSource) {
             const depth = ctx.createGain();
-            lfo.frequency.value = 6;
-            depth.gain.value = frequency * vibrato;
-            lfo.connect(depth).connect(oscillator.frequency);
-            lfo.start(start);
-            lfo.stop(start + attack + decay + 0.1);
+            depth.gain.value = frequency * (vibrato || 0.006);
+            if (vibratoSource) {
+                vibratoSource.connect(depth).connect(oscillator.frequency);
+            } else {
+                lfo = ctx.createOscillator();
+                lfo.frequency.value = 6;
+                lfo.connect(depth).connect(oscillator.frequency);
+                lfo.start(start);
+                lfo.stop(start + attack + decay + 0.1);
+            }
         }
 
         const envelope = ctx.createGain();
@@ -46,6 +62,15 @@ const SummerSynths = (() => {
         oscillator.connect(envelope).connect(output);
         oscillator.start(start);
         oscillator.stop(start + attack + decay + 0.1);
+
+        return {
+            fadeOut: (time) => {
+                envelope.gain.cancelScheduledValues(time);
+                envelope.gain.setTargetAtTime(0.0001, time, 0.03);
+                try { oscillator.stop(time + 0.25); } catch { /* already stopped */ }
+                if (lfo) try { lfo.stop(time + 0.25); } catch { /* already stopped */ }
+            },
+        };
     };
 
     // Major pentatonic from C5 up to the next C (semitones above the tonic)
@@ -65,8 +90,10 @@ const SummerSynths = (() => {
 
     /**
      * Ethereal bell; `note` is an index into the pentatonic SCALE.
-     * Long tails that overlap with the next bells, a slow shimmer on top, and only a hint of the
-     * metallic (inharmonic) partials, so it blends with the ambient pads.
+     * Long tails that overlap with the next bells and a slow shimmer on top, so it blends
+     * with the ambient pads. (The faint inharmonic partials it used to carry were cut:
+     * inaudible under the pads, but each one was a voice a weak phone had to render.)
+     * Returns a handle with fadeOut(time) and endsAt, for the simultaneous-bell cap.
      */
     const BELL_LEVEL = 0.8;               // Overall volume of the yellow bells (balanced with the music)
 
@@ -77,33 +104,42 @@ const SummerSynths = (() => {
             { ratio: 1, gain: 0.075, attack: 0.006, decay: 4.8 },                 // Body
             { ratio: 1, gain: 0.04, attack: 0.006, decay: 4.2, detune: 6 },       // Slow, gentle beating
             { ratio: 2, gain: 0.03, attack: 0.008, decay: 2.8 },                  // Octave
-            { ratio: 2.76, gain: 0.012, attack: 0.004, decay: 0.7 },              // A hint of bell metal
-            { ratio: 4.07, gain: 0.005, attack: 0.003, decay: 0.35 },
             { ratio: 4, gain: 0.01, attack: 0.18, decay: 2.2 },                   // Airy shimmer, fades in
         ];
-        for (const p of partials) {
-            voice(ctx, output, {
-                frequency: frequency * p.ratio, detune: p.detune || 0,
-                start: time, attack: p.attack, decay: p.decay, gain: p.gain * BELL_LEVEL,
-            });
-        }
+        const voices = partials.map(p => voice(ctx, output, {
+            frequency: frequency * p.ratio, detune: p.detune || 0,
+            start: time, attack: p.attack, decay: p.decay, gain: p.gain * BELL_LEVEL,
+        }));
         // Strike: a soft touch at the start
-        voice(ctx, output, { type: 'triangle', frequency: frequency * 6, start: time, attack: 0.002, decay: 0.03, gain: 0.008 * BELL_LEVEL });
+        voices.push(voice(ctx, output, {
+            type: 'triangle', frequency: frequency * 6, start: time,
+            attack: 0.002, decay: 0.03, gain: 0.008 * BELL_LEVEL,
+        }));
+
+        return {
+            endsAt: time + Math.max(...partials.map(p => p.attack + p.decay)),
+            fadeOut: (when) => voices.forEach(v => v.fadeOut(when)),
+        };
     };
 
     /**
      * Glassy rescue: rising Am7 arpeggio (A C E G C), detuned pairs with vibrato.
      * Every note is in the bells' pentatonic, so it blends with the music too.
+     * One LFO drives every voice's vibrato instead of an LFO per voice.
      */
     const purpleBell = (ctx, output, time) => {
         const root = 440;                  // A4: below most of the yellow bells
+        const vibrato = ctx.createOscillator();
+        vibrato.frequency.value = 6;
+        vibrato.start(time);
+        vibrato.stop(time + 1.4);          // Past the last note's tail
         [0, 3, 7, 10, 15].forEach((step, i) => {
             const start = time + i * 0.055;
             const frequency = semitones(root, step);
             for (const detune of [-9, 9]) {
                 voice(ctx, output, {
                     type: 'triangle', frequency, start, attack: 0.025, decay: 0.9 - i * 0.08,
-                    gain: 0.085, detune, vibrato: 0.006,
+                    gain: 0.085, detune, vibrato: 0.006, vibratoSource: vibrato,
                 });
             }
             voice(ctx, output, { frequency: frequency * 2, start, attack: 0.02, decay: 0.5, gain: 0.035 });
@@ -132,18 +168,20 @@ const SummerSynths = (() => {
     // How the sound effects (purple bell, jump) change with distance: a bit muffled and roomier
     const EFFECTS_DISTANCE = {
         reverbSeconds: 2.5, reverbCurve: 3,
-        cutoff: [18000, 3500], dry: [1, 0.6], wet: [0.22, 0.6],
+        cutoff: [15000, 3500], dry: [1, 0.6], wet: [0.22, 0.6],   // Under the 16 kHz Nyquist of the 32 kHz context
     };
 
     // Yellow bells: a big, present reverb from the start (ethereal), further away up high but still clear
     const BELL_DISTANCE = {
-        reverbSeconds: 4.5, reverbCurve: 2.5,
+        reverbSeconds: 2.5, reverbCurve: 2.5,     // Only used without a shared reverb (offline previews)
         cutoff: [14000, 3500], dry: [0.85, 0.5], wet: [0.6, 1],
     };
 
     // The one reverb shared by everything in the game (a convolver is the heaviest node in Web Audio:
-    // three long ones overloaded phones, and the sound crackled and dropped out)
-    const SHARED_REVERB = { seconds: 4.5, curve: 2.5 };
+    // three long ones overloaded phones, and the sound crackled and dropped out). At 2.5 s the
+    // tail is still generous — with this decay curve the rest was already below audibility,
+    // masked by the pads — and the node costs a little over half of what 4.5 s did.
+    const SHARED_REVERB = { seconds: 2.5, curve: 2.5 };
 
     /**
      * Output chain that sounds near on the ground and far away up high:
@@ -190,6 +228,7 @@ const SummerSynths = (() => {
 
 function createSound() {
     const VOLUME = 1;                     // Master volume (the synths are mixed to stay well below clipping)
+    const MAX_BELLS = 3;                  // Yellow bells ringing at once; older tails close early
     let ctx = null;
     let master = null;
     let effects = null;                   // Output chain of the purple bell and the jump
@@ -199,7 +238,19 @@ function createSound() {
     let currentNote = null;               // Last yellow bell note (index into the scale)
     let height = 0;
     let lastDistanceStep = null;
+    let suspendTimer = null;
+    const activeBells = [];
     const listeners = [];
+
+    const resume = () => { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+    const suspend = () => { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); };
+
+    // Muting suspends the whole context (after a short fade, so it doesn't click):
+    // a silent master gain would still render every pad, loop and reverb tail.
+    const scheduleSuspend = () => {
+        clearTimeout(suspendTimer);
+        suspendTimer = setTimeout(() => { if (muted) suspend(); }, 90);
+    };
 
     /** Creates (or resumes) the audio context; must first happen inside a user gesture */
     const unlock = () => {
@@ -207,12 +258,18 @@ function createSound() {
         if (!AudioContextClass) return null;
         if (!ctx) {
             // 'balanced': a slightly bigger audio buffer than the default, so a busy moment on a phone
-            // doesn't run out of time (crackles); still quick enough for the bells
-            try {
-                ctx = new AudioContextClass({ latencyHint: 'balanced' });
-            } catch {
-                ctx = new AudioContextClass();
+            // doesn't run out of time (crackles); still quick enough for the bells.
+            // 32 kHz: a third less audio to render everywhere (convolver included), and this
+            // material — low pads, bells around 523 Hz — has nothing above 16 kHz to lose.
+            // Browsers that refuse either option fall back step by step.
+            for (const options of [
+                { latencyHint: 'balanced', sampleRate: 32000 },
+                { latencyHint: 'balanced' },
+                undefined,
+            ]) {
+                try { ctx = new AudioContextClass(options); break; } catch { /* try plainer options */ }
             }
+            if (!ctx) return null;
             master = ctx.createGain();
             master.gain.value = muted ? 0 : VOLUME;
             master.connect(ctx.destination);
@@ -229,19 +286,21 @@ function createSound() {
             setInterval(() => ambience.schedule(ctx.currentTime + 3), 500);
             lastDistanceStep = null;
             setHeight(height);
+            if (muted) scheduleSuspend();
         }
-        if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
+        if (!muted && !document.hidden) resume();
         return ctx;
     };
     for (const type of ['pointerdown', 'keydown', 'touchend']) {
         document.addEventListener(type, unlock, { capture: true });
     }
 
-    // Pause all audio while the page is in the background (saves battery on phones)
+    // Pause all audio while the page is in the background (saves battery on phones);
+    // coming back only resumes if the player hasn't muted in the meantime
     document.addEventListener('visibilitychange', () => {
         if (!ctx) return;
-        if (document.hidden) ctx.suspend();
-        else ctx.resume();
+        if (document.hidden) suspend();
+        else if (!muted) resume();
     });
 
     /** Tells the audio how high the frog is: music and bells sound further away up high */
@@ -257,21 +316,35 @@ function createSound() {
 
     /** Plays a synth now through one of the output chains, if audio is available and not muted */
     const play = (synth, chain, ...args) => {
-        if (muted || !unlock()) return;
-        synth(ctx, chain().input, ctx.currentTime + 0.01, ...args);
+        if (muted || !unlock()) return null;
+        return synth(ctx, chain().input, ctx.currentTime + 0.01, ...args);
     };
 
     const setMuted = (value) => {
         muted = value;
         localStorage.setItem('muted', muted ? '1' : '0');
         if (master) master.gain.setTargetAtTime(muted ? 0 : VOLUME, ctx.currentTime, 0.02);
+        if (ctx) {
+            if (muted) scheduleSuspend();
+            else {
+                clearTimeout(suspendTimer);
+                if (!document.hidden) resume();
+            }
+        }
         listeners.forEach(listener => listener(muted));
     };
 
     return {
         yellowBell: () => {
             currentNote = SummerSynths.nextNote(currentNote);
-            play(SummerSynths.yellowBell, () => bells, currentNote);
+            const bell = play(SummerSynths.yellowBell, () => bells, currentNote);
+            if (!bell) return;
+            // Voice cap: forget finished bells, close the oldest tail if too many ring at once
+            for (let i = activeBells.length - 1; i >= 0; i--) {
+                if (activeBells[i].endsAt <= ctx.currentTime) activeBells.splice(i, 1);
+            }
+            while (activeBells.length >= MAX_BELLS) activeBells.shift().fadeOut(ctx.currentTime);
+            activeBells.push(bell);
         },
         purpleBell: () => play(SummerSynths.purpleBell, () => effects),
         jump: () => play(SummerSynths.jump, () => effects),

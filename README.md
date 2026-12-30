@@ -115,9 +115,11 @@ All sounds are synthesized with the Web Audio API — there are no audio files:
 Browsers only allow audio after a user gesture, so the audio starts on the first tap, click or key.
 
 ### Ambient music (`music.js`)
-Generative and harmonic only — the bells are the melody. Slow pads drift between open chords
-built from the same pentatonic as the bells (C6/9, Am7, D7sus4, Em7(11), G6sus4, Csus2), so every
-bell is in tune with the music. Close to the ground there is nature: lapping water, frogs, birds
+Generative and harmonic only — the bells are the melody. Slow pads drift between open voicings
+drawn at random from the same pentatonic as the bells (4–6 notes each, a fresh pool every page
+load, no named chords), so every bell is in tune with the music. The pads and the continuous
+nature loops are pre-rendered once at startup and played back as buffers, so weak phones only
+render a handful of nodes live. Close to the ground there is nature: lapping water, frogs, birds
 and a breeze, all synthesized.
 
 As the frog climbs:
