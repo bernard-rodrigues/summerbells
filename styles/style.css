@@ -852,6 +852,17 @@ kbd{
     mask: url(../assets/images/frog-boost.png) center / 100% no-repeat;
 }
 
+/* In a combo: the spectrum behind the frog turns multicoloured, one hue per echo
+   (set as --echo-hue by leaveTrail() in script.js). Same two drop-shadows as the
+   golden trail, just recoloured — no extra filter cost on weak phones */
+.frog-echo.combo{
+    filter: drop-shadow(0 0 0.5vh hsl(var(--echo-hue) 100% 65% / 0.95)) drop-shadow(0 0 1.4vh hsl(var(--echo-hue) 100% 55% / 0.6));
+}
+
+.frog-echo.combo::before{
+    background: linear-gradient(to bottom, hsl(var(--echo-hue) 100% 92%), hsl(var(--echo-hue) 100% 72%) 55%, hsl(var(--echo-hue) 95% 55%));
+}
+
 /* In free fall: pale, windy echoes of the desperate frog */
 .frog-echo.falling{
     filter: drop-shadow(0 0 0.5vh rgb(190 225 255 / 0.9)) drop-shadow(0 0 1.2vh rgb(150 200 255 / 0.5));
@@ -907,4 +918,147 @@ kbd{
     font-size: calc(3.4 * var(--u));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+}
+
+/* The game just played, in a card like the records above it, with the score
+   panel's symbols instead of words (see showRecords() in script.js) */
+.last-game{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(0.4 * var(--u));
+    margin-bottom: calc(1.6 * var(--u));
+    padding: calc(0.9 * var(--u)) calc(1.6 * var(--u));
+    border-radius: calc(1.6 * var(--u));
+    background: linear-gradient(to bottom, #fff3d1, #ffe2a6);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(214 150 60 / 0.35);
+    color: var(--bark);
+    font-variant-numeric: tabular-nums;
+}
+
+.last-game-stats{
+    display: flex;
+    justify-content: center;
+    gap: calc(3 * var(--u));
+}
+
+.last-game-stat{
+    display: flex;
+    align-items: center;
+    gap: calc(0.7 * var(--u));
+    font-size: calc(3 * var(--u));
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.last-game[hidden]{
+    display: none;
+}
+
+/* =====================================================================
+   Rescue offer (see maybeOfferRescue() in script.js): a compact card low
+   on the screen while the fall runs in slow motion, so the frog (kept
+   near the middle by the camera) stays in sight above it
+   ===================================================================== */
+
+#rescue{
+    position: absolute;
+    left: 50%;
+    bottom: calc(4 * var(--u));
+    transform: translateX(-50%);
+    z-index: 4;                               /* Above the world and the HUD */
+    width: min(88%, calc(62 * var(--u)));
+    padding: calc(1.8 * var(--u)) calc(2.2 * var(--u));
+    border-radius: calc(2.4 * var(--u));
+    text-align: center;
+    color: var(--bark);
+    background: rgb(255 248 234 / 0.92);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: calc(0.3 * var(--u)) solid rgb(170 100 255 / 0.55);   /* Purple, like the bell it sells */
+    box-shadow: 0 0 calc(2.4 * var(--u)) rgb(150 90 255 / 0.45), 0 calc(0.8 * var(--u)) calc(2.4 * var(--u)) rgb(90 50 120 / 0.3);
+    animation: rescue-in 0.25s ease-out;
+}
+
+#rescue[hidden]{
+    display: none;
+}
+
+@keyframes rescue-in{
+    from { transform: translateX(-50%) translateY(calc(3 * var(--u))) scale(0.92); opacity: 0; }
+    to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+}
+
+#rescue-text{
+    font-size: calc(2.7 * var(--u));
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+/* Time left to decide: the fill empties over the offer, and pulses in the last second */
+.rescue-bar{
+    height: calc(1.1 * var(--u));
+    margin: calc(1.4 * var(--u)) 0;
+    border-radius: calc(0.55 * var(--u));
+    background: rgb(107 68 35 / 0.18);
+    overflow: hidden;
+}
+
+#rescue-bar-fill{
+    height: 100%;
+    width: 100%;
+    border-radius: inherit;
+    background: linear-gradient(to right, #b07fe8, #8a4fd8);
+    transform-origin: left center;
+}
+
+#rescue.urgent #rescue-bar-fill{
+    background: linear-gradient(to right, #f0913c, #e05a3a);
+    animation: rescue-pulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes rescue-pulse{
+    from { filter: brightness(1); }
+    to { filter: brightness(1.45); }
+}
+
+.rescue-buttons{
+    display: flex;
+    gap: calc(1.2 * var(--u));
+}
+
+.rescue-buttons button{
+    flex: 1;
+    min-height: calc(6 * var(--u));           /* A comfortable tap target on a phone */
+    padding: calc(0.8 * var(--u)) calc(1 * var(--u));
+    border: none;
+    border-radius: calc(2 * var(--u));
+    font-size: calc(2.5 * var(--u));
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#rescue-accept{
+    color: white;
+    background: linear-gradient(to bottom, #a678e8, #7d3fd1);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(60 20 110 / 0.4), 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(90 50 150 / 0.35);
+}
+
+#rescue-decline{
+    color: var(--bark);
+    background: linear-gradient(to bottom, #fff3d1, #ffe2a6);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(214 150 60 / 0.4), 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(150 80 30 / 0.2);
+}
+
+.rescue-buttons button:hover{
+    filter: brightness(1.06);
+}
+
+.rescue-buttons button:active{
+    transform: translateY(calc(0.3 * var(--u)));
+}
+
+.rescue-buttons button:focus-visible{
+    outline: calc(0.3 * var(--u)) solid var(--bark);
+    outline-offset: calc(0.2 * var(--u));
 }

@@ -3,7 +3,8 @@
 A small browser game: a frog jumps from the ground and keeps climbing by touching bells.
 Each bell boosts the frog upwards and splits into three new bells. The game ends when the
 frog falls back to the ground. It tracks the maximum height and the number of bells, with
-records saved in `localStorage`.
+records and the last game saved in `localStorage`. A combo launches the frog higher, and a
+falling frog with enough bells can buy a rescue bell instead of falling.
 
 Plain HTML/CSS/JS, no build step. To run locally, serve the folder (e.g. `npx http-server`)
 and open it in a browser; on a phone, use the computer's local IP on the same Wi-Fi.
@@ -30,7 +31,8 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
   them, so it can't accidentally wipe out the newer bells.
 - When a leftover saves the frog, the yellow bells don't vanish: they **fly** to the 3 new spots
   (reachable from the frog), leaving a trail of light. The rules are the same; only the visuals change.
-- So there are never more than 5 bells on screen, and a missed bell is at most one second chance.
+- So there are never more than 5 bells on screen (plus a bought rescue bell, below), and a missed
+  bell is at most one second chance.
 
 ## Combo
 - A bell touched while the frog is **still going up** from the previous bell's boost (before it
@@ -38,7 +40,39 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
   one after a hop from the ground) starts a new one at 1 (`countCombo()`).
 - From ×2 on, the combo shows at the top center and pops on each new bell; it fades as soon as
   the frog starts to fall. Expiring bells only catch a falling frog, so they always break it.
+- **A combo launches higher**: +12% launch speed per combo bell beyond the first, capped at
+  1.5× (×1 = 1, ×2 = 1.12, ×5 = 1.48, ×6 and beyond = 1.5; `comboBoostFactor()`). The new
+  easy/risky bells are placed for that launch (their heights scale with speed², like the height
+  a boost reaches), so the frog meets them at the same point of the arc, only higher and further.
+  The bonus bell is placed for the plain boost instead: from its anchor the frog may launch with
+  the next combo or with a plain boost (touched falling), and only the smaller launch is
+  guaranteed, so the bonus stays reachable either way.
+- Each combo bell also plays a discreet extra note, one pentatonic step higher per combo bell
+  (`sound.combo()` in `sound.js`), on top of the bell's own note.
 - The best combo of the game is saved as a record (`comboRecord` in `localStorage`).
+
+## Rescue Offer
+- Falling with **no bell in reach** (`canReachABell()` is false) in a game in progress, if the
+  frog holds enough bells, the fall drops into **slow motion** (the simulation runs at 0.15×)
+  and a compact card low on the screen offers a trade: *"Você está caindo! Trocar 50 sinos por
+  um sino de resgate?"* — **Trocar 50 🔔** / **Deixar cair** (Enter/Space accepts, Esc declines;
+  the direction keys keep steering in slow motion and never answer by accident, and tapping the
+  card is not a direction).
+- The player has **5 real seconds** to decide; a bar empties over that time and pulses in the
+  last second. Accepting, declining or letting it expire all end the slow motion.
+- The first rescue of a game costs **50 bells**, the next **100**, then 150... (per rescue
+  *bought*; declining doesn't raise the price). The cost is paid at once from the bells in hand,
+  so the bells record is the final count; the difficulty keeps following every bell ever touched
+  this game (`bellsTouched`), so spending bells never makes the game easier again.
+- Accepting spawns a **purple (expiring) bell right under the frog**, same x, active at once:
+  the falling frog is guaranteed to land on it, and touching it follows the normal purple flow
+  (the yellow bells fly to the new spots, combo restarts at 1).
+- **One offer per fall**: declining or letting it expire doesn't bring it back during that fall,
+  and it never opens on the ground or before the first bell. After the rescue bell (or any bell)
+  is touched, a later fatal fall can be offered again, at the next price.
+- The frog, the bells' swing and their activation all run on a **game clock** (`simulationTime`,
+  advanced only by simulated time), so slow motion slows them together; only decoration
+  (beams, sparkles, pop-ins) runs on real time, and the offer's countdown is real time.
 
 ## Moving Bells (high up)
 - From **15000**, new bells swing sideways, smoothly (slowing down at the edges, like a pendulum).
@@ -110,6 +144,8 @@ All sounds are synthesized with the Web Audio API — there are no audio files:
   nearby notes are more likely than big leaps, so a run of bells "dances" like a little melody.
 - **Purple bell** (rescue): a glassy rising Am7 arpeggio (A C E G C, same pentatonic as everything
   else) with vibrato and slightly detuned voices.
+- **Combo**: a short, quiet extra note over the bell, one pentatonic step higher per combo bell
+  (from ×2 on, capped two octaves up), so a long combo is heard climbing.
 - **Jump from the ground**: a short rising "bloop".
 
 Browsers only allow audio after a user gesture, so the audio starts on the first tap, click or key.
@@ -141,7 +177,8 @@ As the frog climbs:
 - Title screen: rounded golden logo (Fredoka) with a swinging bell, a handwritten "Frog Time"
   tagline (Schoolbell) and a frosted card with the records and the controls (as keycaps).
   Records (height, bells, combo) stay hidden until the first game; a record just beaten gets a
-  "new!" badge.
+  "new!" badge. Under them, the **last game** (height, final bells, best combo, `lastGame` in
+  `localStorage`) shows from the first finished game on, and survives a reload.
 - **Share** (title screen, `share.js`): a 1080×1440 picture of the records with the sky drawn
   exactly as it looks at the best height (`sky.drawSnapshot()`: sky color, sun or moon on their
   arcs, stars), so the picture shows how high the frog went. Touch screens open the share sheet
@@ -162,15 +199,17 @@ As the frog climbs:
   the ground. Everything that moves lives inside `#world`; the camera is a single
   `translateY` on that layer, keeping the frog at most at `cameraAnchor` % of the screen
   (45%, near the middle: it sees what is above and below).
-- **State**: the frog lives in `state`; bells in `bells` (`{ x, y, group, el, activeAt }`).
-  Bells created by the same split share a `group` — that is how siblings are found.
+- **State**: the frog lives in `state` (bells in hand, bells ever touched, rescues bought);
+  bells in `bells` (`{ x, y, group, el, activeAt }`). Bells created by the same split share a
+  `group` — that is how siblings are found. `simulationTime` is the game clock (see Rescue Offer).
 - **Main loop** (`frame`): simulates in small steps (`step`, at most `maxStep` ms each, so the
   frog can't pass through a bell on a slow frame), then draws (`render`).
 - **Physics**: projectile motion since the jump or last boost
   (`y = startY + velocity·t − ½·gravity·t²`); sideways movement is time-based.
 - **Collisions**: computed from the numbers (`touchesBell`), never by measuring the page.
-- **Bells**: `activateBell` (score, siblings expire, others dissolve, boost), `splitBell`
-  (the 3 new bells), `findReachableSpot` / `horizontalReach` (placement).
+- **Bells**: `activateBell` (score, combo launch, siblings expire, others dissolve, boost),
+  `splitBell` (the 3 new bells, placed for the current launch speed), `findReachableSpot` /
+  `horizontalReach` (placement), `maybeOfferRescue` (the slow-motion rescue offer).
 - **Effects**: `burst` (particles), `drawBeam` (light beams), bell pop-in and dissolve — all with
   the Web Animations API, so they run at the same speed on any refresh rate.
 

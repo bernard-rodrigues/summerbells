@@ -13,13 +13,22 @@ document.addEventListener('DOMContentLoaded', () => {
     //     (shown as beams of light going out to each one).
     //   - The 2 siblings of the touched bell (born with it) survive one more
     //     round, marked as "expiring". Every other bell dissolves.
-    //   - So there are never more than 5 bells on screen.
+    //   - So there are never more than 5 bells on screen (plus a bought rescue bell).
+    //   - Bells touched while still rising build a combo, and each combo bell
+    //     launches the frog higher (see comboBoostFactor).
+    //   - Falling with no bell in reach, the frog may trade bells for a rescue
+    //     bell under it, in slow motion (see maybeOfferRescue).
     // =====================================================================
 
     // --- Physics ---
     const jumpSpeed = 0.15;               // Upward speed of a jump from the ground (% of height per ms)
     const boostFactor = 2;                // Multiplier applied to the jump speed when a bell is touched
-    const boostSpeed = jumpSpeed * boostFactor;
+    const baseBoostSpeed = jumpSpeed * boostFactor;   // Boost of a lone bell (combo 1); combos launch higher:
+    const comboBoostStep = 0.12;          // +12% launch speed per combo bell beyond the first...
+    const comboBoostCap = 1.5;            // ...up to 1.5x (reached at combo 6), so a long combo flies, not escapes
+    /** Launch-speed multiplier of a combo: combo 1 = 1, combo 2 = 1.12, combo 5 = 1.48, combo 6+ = 1.5 */
+    const comboBoostFactor = (combo) => Math.min(comboBoostCap, 1 + comboBoostStep * Math.max(combo - 1, 0));
+    const boostSpeedForCombo = (combo) => baseBoostSpeed * comboBoostFactor(combo);
     const gravity = 0.0005;               // Downward acceleration (% of height per ms²)
     const horizontalSpeed = 0.034;        // Sideways speed (% of container HEIGHT per ms, so it feels the
                                           // same on any screen shape and refresh rate)
@@ -35,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                           // (near the middle: it sees the new bells above and what is below)
 
     // --- Bell distribution ---
-    const maxBoostRise = boostSpeed * boostSpeed / (2 * gravity);   // How high (%) a boost can take the rabbit
+    const maxBoostRise = (speed) => speed * speed / (2 * gravity);   // How high (%) a boost at `speed` can take the rabbit
     const reactionTime = 150;             // Time (ms) we assume the player needs before starting to steer
     const edgeMargin = 6;                 // Bells never closer than this to the side walls (% of width)
     const minBellDistance = 10;           // Minimum distance between bells (% of height)
@@ -54,6 +63,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const bellLightDelay = beamDuration * beamTravel;   // A new bell lights up (and can be touched) when its beam arrives
     const bellFlightTime = 450;           // Time (ms) a yellow bell takes to fly to its new spot after a rescue
 
+    // --- Rescue offer (see maybeOfferRescue) ---
+    const rescueBaseCost = 50;            // First rescue of a game costs 50 bells, the next 100, then 150...
+    const rescueOfferTime = 5000;         // Real ms to decide, while the fall runs in slow motion
+    const rescueSlowMotion = 0.15;        // The simulation runs at this fraction of real time during the offer
+    const rescueBellDrop = 6;             // The rescue bell appears this far (%) below the frog: close enough
+                                          // that even steering away the whole way, the frog still lands on it
+
     // --- Start ---
     const startX = 30;                    // The frog starts on the left: the first bell is up to the right,
                                           // so the player discovers that pressing right jumps right
@@ -67,7 +83,10 @@ document.addEventListener('DOMContentLoaded', () => {
         jumpElapsed: 0,                   // Time since the current jump (or boost) started (ms)
         jumpStartY: 0,                    // Height where the current jump started
         jumpVelocity: 0,                  // Upward speed when the current jump started
-        bellsPoints: 0,                   // Bells touched this game
+        bellsPoints: 0,                   // Bells in hand: touched minus spent on rescues (the score, and the record)
+        bellsTouched: 0,                  // Bells touched this game, never spent: drives the difficulty, and
+                                          // tells a game in progress from hopping around before the first bell
+        rescuesUsed: 0,                   // Rescues bought this game (each next one costs 50 more)
         maxHeight: 0,                     // Highest point reached this game
         combo: 0,                         // Bells in a row, each touched while still going up from the last one
         maxCombo: 0,                      // Best combo this game
@@ -78,7 +97,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let waitForRelease = false;           // After a game over: no new jump until every input is released
     let heightPerWidth = 4 / 3;           // Container height / width, updated on resize
     let lastFrameTime = null;
-    let simulationTime = 0;               // Moment of the current physics step (ms), so bell motions match it
+    let simulationTime = 0;               // Game clock (ms): advances only by simulated time, so slow motion
+                                          // slows the bells' swing and their activation together with the frog.
+                                          // (Visual effects still run on real time: they are only decoration.)
+    let rescueOffer = null;               // Open rescue offer: { cost, expiresAt (real time) }, or null
+    let rescueOfferedThisFall = false;    // One offer per fall: declining or letting it expire ends it for that fall
     // --- DOM Element References ---
     const container = document.getElementById('container');
     const world = document.getElementById('world');
@@ -92,6 +115,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const heightRecordDisplay = document.querySelector('#height-record .record-value');
     const bellsRecordDisplay = document.querySelector('#bells-record .record-value');
     const comboRecordDisplay = document.querySelector('#combo-record .record-value');
+    const lastGameDisplay = document.getElementById('last-game');
+    const lastHeightDisplay = document.getElementById('last-height');
+    const lastBellsDisplay = document.getElementById('last-bells');
+    const lastComboDisplay = document.getElementById('last-combo');
+    const rescueModal = document.getElementById('rescue');
+    const rescueText = document.getElementById('rescue-text');
+    const rescueBarFill = document.getElementById('rescue-bar-fill');
+    const rescueAcceptButton = document.getElementById('rescue-accept');
+    const rescueDeclineButton = document.getElementById('rescue-decline');
 
     // --- Sky (see sky.js) ---
     const sky = createSky(container);
@@ -314,7 +346,8 @@ document.addEventListener('DOMContentLoaded', () => {
             { scale: 1, opacity: 1 },
         ], { delay: lightDelay, duration: 300, easing: 'ease-out', fill: 'backwards' });
 
-        const bell = { x, y, group, el, activeAt: performance.now() + lightDelay, expiring: false };
+        // activeAt is on the game clock, like the swing: slow motion delays both together
+        const bell = { x, y, group, el, activeAt: simulationTime + lightDelay, expiring: false };
         bells.push(bell);
         return bell;
     };
@@ -351,15 +384,15 @@ document.addEventListener('DOMContentLoaded', () => {
      * `fraction` picks a moment between those two: 0 = catch it going up (little time),
      * 1 = catch it at the very last moment while falling (much more time, but riskier).
      */
-    const boostTime = (rise, fraction) => {
-        const discriminant = Math.sqrt(Math.max(boostSpeed * boostSpeed - 2 * gravity * rise, 0));
-        const tUp = (boostSpeed - discriminant) / gravity;
-        const tDown = (boostSpeed + discriminant) / gravity;
+    const boostTime = (rise, fraction, speed) => {
+        const discriminant = Math.sqrt(Math.max(speed * speed - 2 * gravity * rise, 0));
+        const tUp = (speed - discriminant) / gravity;
+        const tDown = (speed + discriminant) / gravity;
         return lerp(tUp, tDown, fraction);
     };
 
-    const horizontalReach = (rise, fraction) =>
-        Math.max(boostTime(rise, fraction) - reactionTime, 0) * horizontalSpeed * heightPerWidth;
+    const horizontalReach = (rise, fraction, speed) =>
+        Math.max(boostTime(rise, fraction, speed) - reactionTime, 0) * horizontalSpeed * heightPerWidth;
 
     /** True if no live bell is too close to the given position */
     const isFreeSpot = (x, y) => bells.every(bell => {
@@ -368,19 +401,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     /**
-     * Finds a spot reachable with a boost that starts at `from`
+     * Finds a spot reachable with a boost of `speed` that starts at `from`
      * (the rabbit's bottom-center, or the bell the rabbit will touch).
      * The spot also says when (`time`, ms after the boost) the falling rabbit passes its height: the
      * rabbit can be under it before that, so a moving bell timed to pass by the spot at that moment
      * stays reachable (it meets the rabbit on the way down).
-     * @param {object} profile - { rise: [min, max], fraction: [min, max] }
+     * @param {object} profile - { rise: [min, max], fraction: [min, max] }, rises written for the
+     *                           base boost: they scale with speed² (like the height a boost reaches),
+     *                           so a combo launch meets its bells at the same point of the arc,
+     *                           only higher and further, instead of flying past bells placed for combo 1
      * @param {number} preferredSide - -1 left, 1 right
+     * @param {number} speed - launch speed of the boost that will start at `from`
      */
-    const findReachableSpot = (from, profile, preferredSide) => {
+    const findReachableSpot = (from, profile, preferredSide, speed) => {
+        const riseScale = (speed / baseBoostSpeed) ** 2;
         let spot;
         for (let attempt = 0; attempt < 10; attempt++) {
-            const rise = Math.min(randomBetween(...profile.rise), maxBoostRise * 0.85);
-            const reach = horizontalReach(rise, randomBetween(...profile.fraction));
+            const rise = Math.min(randomBetween(...profile.rise) * riseScale, maxBoostRise(speed) * 0.85);
+            const reach = horizontalReach(rise, randomBetween(...profile.fraction), speed);
 
             // Try the preferred side first (the other one if crowded), flip if it would leave the screen
             let side = attempt < 5 ? preferredSide : -preferredSide;
@@ -390,7 +428,7 @@ document.addEventListener('DOMContentLoaded', () => {
             spot = {
                 x: clamp(from.x + side * reach, edgeMargin, 100 - edgeMargin),
                 y: from.y + rise,
-                time: boostTime(rise, 1),               // Falling through the spot's height
+                time: boostTime(rise, 1, speed),        // Falling through the spot's height
             };
             if (isFreeSpot(spot.x, spot.y)) break;
         }
@@ -409,19 +447,21 @@ document.addEventListener('DOMContentLoaded', () => {
      *                              these fly to the new spots (used when the rabbit is saved by a
      *                              leftover, so the yellow bells look like they come to the rescue)
      */
-    const splitBell = (origin, flyingBells = []) => {
-        const difficulty = Math.min(state.bellsPoints / difficultyRampBells, 1);
+    const splitBell = (origin, flyingBells = [], boostSpeed = baseBoostSpeed) => {
+        // Difficulty follows every bell ever touched this game, not the bells in hand:
+        // spending bells on a rescue must not make the game easier again
+        const difficulty = Math.min(state.bellsTouched / difficultyRampBells, 1);
         const group = ++nextGroup;
         const rabbitSpot = { x: state.x, y: state.y };
         const firstSide = randomSide();
 
         // High up, the new bells move (faster and faster with the height)
         const height = state.y + skyPreviewOffset;
-        const speed = bellSpeedAt(height);
+        const bellSpeed = bellSpeedAt(height);
         const now = simulationTime;                       // The boost starts at this very step
         // timed: passes by its spot exactly when the rabbit can be there; otherwise a random rhythm
-        const motionFor = (spot, timed) => (speed === 0 ? null
-            : timed ? bellMotion(speed, spot.x, now + spot.time) : bellMotion(speed, spot.x, now + Math.random() * 20000));
+        const motionFor = (spot, timed) => (bellSpeed === 0 ? null
+            : timed ? bellMotion(bellSpeed, spot.x, now + spot.time) : bellMotion(bellSpeed, spot.x, now + Math.random() * 20000));
 
         // Each spot is filled right away, so the next one keeps its distance from it
         const fill = (spot, timed) => (flyingBells.length > 0
@@ -437,21 +477,26 @@ document.addEventListener('DOMContentLoaded', () => {
             fraction: [lerp(0.3, 0.5, difficulty), lerp(0.55, 0.8, difficulty)],
         };
 
+        // Easy and risky are placed for the launch the frog is getting right now (combo included).
+        // The bonus is placed for the base boost, on purpose: from its anchor bell the frog may
+        // launch with the next combo (touched going up) or with a plain boost (touched falling,
+        // combo reset), and only the smaller launch is guaranteed, so the bonus stays reachable
+        // either way; a combo launch just meets it on the way down instead of on the way up.
         if (height >= twoBellsHeight) {
             // Two moving bells: one surely reachable, one that may or may not pass by in time
-            fill(findReachableSpot(rabbitSpot, riskyProfile, firstSide), true);
-            fill(findReachableSpot(rabbitSpot, easyProfile, -firstSide), false);
+            fill(findReachableSpot(rabbitSpot, riskyProfile, firstSide, boostSpeed), true);
+            fill(findReachableSpot(rabbitSpot, easyProfile, -firstSide, boostSpeed), false);
         } else {
-            const easySpot = findReachableSpot(rabbitSpot, easyProfile, firstSide);
+            const easySpot = findReachableSpot(rabbitSpot, easyProfile, firstSide, boostSpeed);
             fill(easySpot, true);
-            const riskySpot = findReachableSpot(rabbitSpot, riskyProfile, -firstSide);
+            const riskySpot = findReachableSpot(rabbitSpot, riskyProfile, -firstSide, boostSpeed);
             fill(riskySpot, true);
 
             const anchor = Math.random() < 0.5 ? easySpot : riskySpot;
             fill(findReachableSpot(anchor, {
                 rise: [lerp(25, 35, difficulty), lerp(40, 60, difficulty)],
                 fraction: [lerp(0.2, 0.4, difficulty), lerp(0.5, 0.75, difficulty)],
-            }, randomSide()), false);
+            }, randomSide(), baseBoostSpeed), false);
         }
 
         flyingBells.forEach(dissolveBell);                 // Any extra (not expected) just dissolves
@@ -463,7 +508,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (motion) {
             // Moving bell: the beam chases it, so it bends
             bell.motion = motion;
-            moveBell(bell, performance.now());
+            moveBell(bell, simulationTime);
             drawCurvedBeam(origin, () => bellCenter(bell), { travel: bellLightDelay, fade: beamDuration - bellLightDelay });
         } else {
             drawBeam(origin, bellCenter(bell));
@@ -483,7 +528,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const offsetY = (spot.y - bell.y) / 100 * container.clientHeight;     // the new spot (px)
 
         bell.el.getAnimations().forEach(animation => animation.cancel());     // e.g. still popping in
-        Object.assign(bell, { x: spot.x, y: spot.y, group, activeAt: performance.now() + bellFlightTime });
+        Object.assign(bell, { x: spot.x, y: spot.y, group, activeAt: simulationTime + bellFlightTime });
         bell.el.style.left = `${spot.x}%`;
         bell.el.style.bottom = `${spot.y}%`;
         bells.push(bell);
@@ -506,7 +551,7 @@ document.addEventListener('DOMContentLoaded', () => {
      * bend. Drawn frame by frame (see moveBell); it can be touched once it arrives.
      */
     const flyToMovingSpot = (bell, spot, group, motion) => {
-        const now = performance.now();
+        const now = simulationTime;                       // Game clock, like every bell timing
         const from = { x: bell.visualX ?? bell.x, y: bell.visualY ?? bell.y };
         bell.el.getAnimations().forEach(animation => animation.cancel());
         Object.assign(bell, {
@@ -532,9 +577,12 @@ document.addEventListener('DOMContentLoaded', () => {
      */
     const comboDisplay = document.getElementById('combo');
     const comboCount = document.getElementById('combo-count');
+    // The current arc came from a bell (any combo launch is at least the base boost,
+    // and a hop from the ground is slower than that)
+    const fromBellBoost = () => state.jumpVelocity >= baseBoostSpeed;
     const countCombo = () => {
         const rising = state.jumpVelocity - gravity * state.jumpElapsed > 0;
-        const fromABell = state.jumpVelocity === boostSpeed;
+        const fromABell = fromBellBoost();
         state.combo = rising && fromABell ? state.combo + 1 : 1;
         state.maxCombo = Math.max(state.maxCombo, state.combo);
         if (state.combo >= 2) {
@@ -552,11 +600,16 @@ document.addEventListener('DOMContentLoaded', () => {
     /** The rabbit touched a bell: score, split it, update the other bells and boost the rabbit */
     const activateBell = (bell) => {
         state.bellsPoints += 1;
+        state.bellsTouched += 1;
+        rescueOfferedThisFall = false;                    // A new arc: a later fall may be offered a rescue again
         countCombo();
+        const boostSpeed = boostSpeedForCombo(state.combo);   // The combo launches higher (see comboBoostFactor)
 
-        // Yellow bells play a note of the bell melody; expiring ones play the rescue sound
+        // Yellow bells play a note of the bell melody; expiring ones play the rescue sound.
+        // A combo adds its own rising note on top, so a long combo is heard climbing.
         if (bell.expiring) sound.purpleBell();
         else sound.yellowBell();
+        if (state.combo >= 2) sound.combo(state.combo);
 
         const center = bellCenter(bell);
         burst(center.x, center.y, { count: 20, spread: 20 });
@@ -577,9 +630,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        splitBell(center, flyingBells);
+        splitBell(center, flyingBells, boostSpeed);
 
-        // Boost from the current height
+        // Boost from the current height, at the combo's launch speed
         state.jumpElapsed = 0;
         state.jumpStartY = state.y;
         state.jumpVelocity = boostSpeed;
@@ -587,7 +640,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /**
      * True if a falling rabbit can still reach some bell below it: for each bell, the time left
-     * until the rabbit falls past it, and how far it can move sideways in that time
+     * until the rabbit falls past it, and how far it can move sideways in that time.
+     * `now` is on the game clock, so a moving bell's future places match the simulation
+     * (in slow motion the frog and the bells crawl together, and the answer stays true to both).
      */
     const canReachABell = (now) => {
         const t = state.jumpElapsed;
@@ -614,14 +669,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const boostFaceTime = 450;            // ms of the "wow" face after touching a bell
 
     // Trails that show the speed: echoes of the frog left behind, fading out.
-    //   - boost: golden echoes right after a bell pushes the frog up (stronger at first);
+    //   - boost: golden echoes right after a bell pushes the frog up (stronger at first),
+    //     turning multicoloured while a combo runs (each echo the next hue of the palette);
     //   - fall: pale "wind" echoes in free fall (stronger the faster it falls).
     const trailTime = 380;                // ms after a boost during which golden echoes are left
     const trailInterval = 35;             // ms between echoes
+    const comboHues = [45, 18, 338, 272, 205, 158, 92];   // Gold -> coral -> pink -> violet -> blue -> mint -> lime
     let lastEchoAt = 0;
+    let comboEchoCount = 0;
 
     const leaveTrail = (now, face) => {
-        const boosting = state.isJumping && state.jumpVelocity === boostSpeed && state.jumpElapsed < trailTime;
+        const boosting = state.isJumping && fromBellBoost() && state.jumpElapsed < trailTime;
         const falling = face === 'fall';
         if ((!boosting && !falling) || now - lastEchoAt < trailInterval) return;
         lastEchoAt = now;
@@ -629,9 +687,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const speed = Math.abs(state.jumpVelocity - gravity * state.jumpElapsed);
         const strength = boosting
             ? 0.6 * (1 - state.jumpElapsed / trailTime) + 0.25
-            : clamp(speed / boostSpeed, 0.15, 1) * 0.7;
+            : clamp(speed / baseBoostSpeed, 0.15, 1) * 0.7;
         const echo = document.createElement('div');
-        echo.className = boosting ? 'frog-echo' : 'frog-echo falling';
+        const inCombo = boosting && state.combo >= 2;
+        echo.className = boosting ? (inCombo ? 'frog-echo combo' : 'frog-echo') : 'frog-echo falling';
+        if (inCombo) {
+            // One custom property per echo: the gradient and the glow read it (see style.css),
+            // so colouring the trail costs no extra filter or animation
+            echo.style.setProperty('--echo-hue', comboHues[comboEchoCount++ % comboHues.length]);
+        }
         echo.style.left = `${state.x}%`;
         echo.style.bottom = `${state.y}%`;
         world.appendChild(echo);
@@ -644,9 +708,9 @@ document.addEventListener('DOMContentLoaded', () => {
     /** normal; boost: mouth open, just pushed up by a bell; fall: a bit desperate, no bell left to catch */
     const rabbitFace = (now) => {
         if (!state.isJumping) return 'normal';
-        if (state.jumpVelocity === boostSpeed && state.jumpElapsed < boostFaceTime) return 'boost';
+        if (fromBellBoost() && state.jumpElapsed < boostFaceTime) return 'boost';
         const falling = state.jumpVelocity - gravity * state.jumpElapsed < 0;
-        if (falling && state.bellsPoints > 0 && !canReachABell(now)) return 'fall';
+        if (falling && state.bellsTouched > 0 && !canReachABell(now)) return 'fall';
         return 'normal';
     };
 
@@ -668,6 +732,15 @@ document.addEventListener('DOMContentLoaded', () => {
         bells: parseInt(localStorage.getItem('bellsRecord')) || 0,
         combo: parseInt(localStorage.getItem('comboRecord')) || 0,
     });
+    /** The last finished game (height, final bells, best combo), or null before the first one */
+    const readLastGame = () => {
+        try {
+            const last = JSON.parse(localStorage.getItem('lastGame'));
+            return last && Number.isFinite(last.height) ? last : null;
+        } catch {
+            return null;                                  // A corrupted entry is just no last game
+        }
+    };
     const showRecords = (newRecords = {}) => {
         const best = readRecords();
         heightRecordDisplay.textContent = best.height;
@@ -677,17 +750,102 @@ document.addEventListener('DOMContentLoaded', () => {
         bellsRecordDisplay.parentElement.classList.toggle('new', !!newRecords.bells);
         comboRecordDisplay.parentElement.classList.toggle('new', !!newRecords.combo);
         records.hidden = best.height === 0 && best.bells === 0;
+        const last = readLastGame();
+        lastGameDisplay.hidden = !last;                   // Nothing to show before the first game
+        if (last) {
+            lastHeightDisplay.textContent = last.height;
+            lastBellsDisplay.textContent = last.bells;
+            lastComboDisplay.textContent = last.combo;
+        }
     };
 
     const hideCombo = () => comboDisplay.classList.remove('visible');
+
+    // =====================================================================
+    // Rescue offer: falling with no bell in reach, the frog may trade bells
+    // for a purple bell right under it. The fall crawls in slow motion
+    // while the player decides (5 real seconds, see frame()); one offer
+    // per fall, and each rescue bought makes the next one 50 bells dearer.
+    // =====================================================================
+
+    const rescueCost = () => rescueBaseCost * (state.rescuesUsed + 1);
+
+    const closeRescueOffer = () => {
+        rescueOffer = null;                               // Slow motion ends with the offer, however it ends
+        rescueModal.hidden = true;
+        rescueModal.classList.remove('urgent');
+        rescueAcceptButton.blur();                        // So Space keeps its meaning afterwards
+        rescueDeclineButton.blur();
+    };
+
+    const acceptRescue = () => {
+        if (!rescueOffer) return;                         // Already answered (button + key together)
+        const { cost } = rescueOffer;
+        closeRescueOffer();
+        state.bellsPoints -= cost;                        // Paid at once; the record will be the final count
+        state.rescuesUsed += 1;
+        // A purple (expiring) bell right under the frog, active at once and in its own group,
+        // so touching it follows the normal purple flow (the yellow bells fly to the new spots).
+        // Same x and only rescueBellDrop below: canReachABell sees it, so no new offer opens
+        // for this fall, and the falling frog is guaranteed to land on it.
+        const bell = createBell(state.x, Math.max(0, state.y - rescueBellDrop), ++nextGroup);
+        markExpiring(bell);
+        const center = bellCenter(bell);
+        burst(center.x, center.y, { count: 14, spread: 10, hue: 270, duration: 600 });
+    };
+
+    const declineRescue = () => {
+        if (rescueOffer) closeRescueOffer();              // rescueOfferedThisFall stays: no second offer this fall
+    };
+
+    /**
+     * Opens the offer when the fall is certainly fatal and the frog can pay for it.
+     * Called from step(), so it opens the moment the last bell slips out of reach,
+     * not a frame later. `now` is real time: the 5 seconds to decide are real,
+     * even though the fall itself crawls.
+     */
+    const maybeOfferRescue = (now) => {
+        if (rescueOffer || rescueOfferedThisFall || !state.isJumping) return;
+        if (state.bellsTouched === 0) return;             // No game in progress yet (hopping by the first bell)
+        if (state.jumpVelocity - gravity * state.jumpElapsed >= 0) return;   // Only while falling
+        const cost = rescueCost();
+        if (state.bellsPoints < cost) return;             // Can't pay: the fall is just a fall
+        if (canReachABell(simulationTime)) return;        // A bell can still save the frog for free
+        rescueOffer = { cost, expiresAt: now + rescueOfferTime };
+        rescueOfferedThisFall = true;
+        rescueText.textContent = `Você está caindo! Trocar ${cost} sinos por um sino de resgate?`;
+        rescueAcceptButton.textContent = `Trocar ${cost} 🔔`;
+        rescueBarFill.style.transform = 'scaleX(1)';
+        rescueModal.classList.remove('urgent');
+        rescueModal.hidden = false;
+    };
+
+    /** Counts the offer down in real time: empties the bar, pulses in the last second, expires */
+    const updateRescueOffer = (now) => {
+        if (!rescueOffer) return;
+        const remaining = rescueOffer.expiresAt - now;
+        if (remaining <= 0) {
+            closeRescueOffer();                           // Expired: same as declining, no re-offer this fall
+            return;
+        }
+        rescueBarFill.style.transform = `scaleX(${remaining / rescueOfferTime})`;
+        rescueModal.classList.toggle('urgent', remaining <= 1000);
+    };
+
+    // The modal's taps are answers, not steering: they must not reach the document's
+    // pointerdown, which would turn them into a direction (see Input below)
+    rescueModal.addEventListener('pointerdown', (event) => event.stopPropagation());
+    rescueAcceptButton.addEventListener('click', acceptRescue);
+    rescueDeclineButton.addEventListener('click', declineRescue);
 
     /**
      * Resets the game to its initial state: saves records, clears bells,
      * puts the rabbit on the ground (where it landed) and creates the first bell
      */
     const resetGame = () => {
-        // Save records (only for a real game: at least one bell)
-        const played = state.bellsPoints > 0;
+        // Save records (only for a real game: at least one bell touched, even if every
+        // bell in hand was spent on rescues). The bells record is the final count.
+        const played = state.bellsTouched > 0;
         const saveRecord = (key, value) => {
             const beaten = played && value > (parseFloat(localStorage.getItem(key)) || 0);
             if (beaten) localStorage.setItem(key, String(value));
@@ -698,8 +856,17 @@ document.addEventListener('DOMContentLoaded', () => {
             bells: saveRecord('bellsRecord', state.bellsPoints),
             combo: state.maxCombo >= 2 && saveRecord('comboRecord', state.maxCombo),
         };
+        if (played) {                                     // The game just finished, shown by the records
+            localStorage.setItem('lastGame', JSON.stringify({
+                height: Math.floor(state.maxHeight),
+                bells: state.bellsPoints,
+                combo: state.maxCombo,
+            }));
+        }
         showRecords(newRecords);
         hideCombo();
+        closeRescueOffer();                               // The fall may have ended with the offer still open
+        rescueOfferedThisFall = false;
 
         // Clear the bells
         bells.forEach(bell => bell.el.remove());
@@ -709,7 +876,8 @@ document.addEventListener('DOMContentLoaded', () => {
         Object.assign(state, {
             y: 0, direction: 0, isJumping: false,
             jumpElapsed: 0, jumpStartY: 0, jumpVelocity: 0,
-            bellsPoints: 0, maxHeight: 0, combo: 0, maxCombo: 0,
+            bellsPoints: 0, bellsTouched: 0, rescuesUsed: 0,
+            maxHeight: 0, combo: 0, maxCombo: 0,
         });
 
         createBell(50, 20, ++nextGroup);                      // First bell
@@ -730,11 +898,16 @@ document.addEventListener('DOMContentLoaded', () => {
         state.y = 0;
         state.direction = 0;
         state.isJumping = false;
+        rescueOfferedThisFall = false;
     };
 
-    /** Advances the simulation by `dt` milliseconds */
+    /**
+     * Advances the simulation by `dt` game milliseconds. `now` is real time, only used
+     * to start the rescue offer's real-time countdown; everything simulated (frog, bell
+     * swing, bell activation) runs on the game clock, so slow motion slows it all together.
+     */
     const step = (dt, now) => {
-        simulationTime = now;
+        simulationTime += dt;
         // --- Horizontal movement: the last direction pressed (key, finger or click) wins ---
         const move = horizontalSpeed * heightPerWidth * dt;
         const direction = inputDirection();
@@ -747,20 +920,22 @@ document.addEventListener('DOMContentLoaded', () => {
         state.y = state.jumpStartY + state.jumpVelocity * t - 0.5 * gravity * t * t;
 
         if (state.y < 0) {                                   // Back on the ground
-            if (state.bellsPoints === 0) land();             // Game hasn't started yet: just hop around
-            else resetGame();                                // Game over
+            if (state.bellsTouched === 0) land();            // Game hasn't started yet: just hop around
+            else resetGame();                                // Game over (even with 0 bells in hand, after a rescue)
             return;
         }
         state.maxHeight = Math.max(state.maxHeight, state.y);
 
         // --- Bells ---
-        bells.forEach(bell => { if (bell.motion) bell.x = motionX(bell.motion, now); });
+        bells.forEach(bell => { if (bell.motion) bell.x = motionX(bell.motion, simulationTime); });
         const isFalling = state.jumpVelocity - gravity * t < 0;
+        if (!isFalling) rescueOfferedThisFall = false;       // Going up again: the next fall is a new fall
         const touched = bells.find(bell =>
-            now >= bell.activeAt &&
+            simulationTime >= bell.activeAt &&
             (!bell.expiring || isFalling) &&                 // Expiring bells only catch a falling rabbit
             touchesBell(bell));
         if (touched) activateBell(touched);
+        else maybeOfferRescue(now);                          // A certainly fatal fall may be bought back
     };
 
     /**
@@ -782,16 +957,18 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.style.setProperty('--night', night.toFixed(2));
     };
 
-    /** Draws the current state */
+    /** Draws the current state (`now` is real time; the simulation itself is on the game clock) */
     const render = (now) => {
+        updateRescueOffer(now);                           // The offer's countdown runs in real time
+
         // Camera: keeps the rabbit at most at `cameraAnchor` % of the screen
         const cameraY = Math.max(0, state.y - cameraAnchor);
         world.style.transform = `translateY(${cameraY}%)`;
 
-        bells.forEach(bell => { if (bell.motion || bell.flight) moveBell(bell, now); });
+        bells.forEach(bell => { if (bell.motion || bell.flight) moveBell(bell, simulationTime); });   // Game clock: slow motion slows them too
         updateCurvedBeams(now);
 
-        const face = rabbitFace(now);
+        const face = rabbitFace(simulationTime);
         if (state.combo >= 2 && state.jumpVelocity - gravity * state.jumpElapsed <= 0) hideCombo();   // Combo over
         if (rabbitEl.dataset.face !== face) rabbitEl.dataset.face = face;
         leaveTrail(now, face);
@@ -820,7 +997,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (bellsScore.textContent !== bellsText) bellsScore.textContent = bellsText;
         const comboText = String(state.maxCombo);
         if (comboScore.textContent !== comboText) comboScore.textContent = comboText;
-        scorePanel.classList.toggle('visible', state.bellsPoints > 0);   // Hidden until the first bell
+        scorePanel.classList.toggle('visible', state.bellsTouched > 0);   // Hidden until the first bell (stays up at 0 after a rescue)
     };
 
     /** Main loop: simulates in small fixed-size steps, then draws */
@@ -832,10 +1009,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (held.length === 0) waitForRelease = false;
         if (!state.isJumping && held.length > 0 && !waitForRelease) startJump();
 
-        let remaining = frameTime;
+        // Slow motion while a rescue is on offer: the fall crawls, the countdown doesn't
+        let remaining = frameTime * (rescueOffer ? rescueSlowMotion : 1);
         while (state.isJumping && remaining > 0) {
             const dt = Math.min(remaining, maxStep);
-            step(dt, now - remaining + dt);              // Each step at its own moment
+            step(dt, now);
             remaining -= dt;
         }
 
@@ -900,7 +1078,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('keydown', (event) => {
         const key = event.key;
-        if (key in KEY_DIRECTIONS) {
+        // Rescue offer: Enter/Space buys it, Esc lets the frog fall. The direction keys
+        // keep steering (in slow motion) and never answer the offer by accident.
+        if (rescueOffer && (key === 'Enter' || key === ' ')) {
+            event.preventDefault();
+            if (!event.repeat) acceptRescue();
+        } else if (rescueOffer && key === 'Escape') {
+            event.preventDefault();
+            declineRescue();
+        } else if (key in KEY_DIRECTIONS) {
             event.preventDefault();
             if (!event.repeat) press(key.toLowerCase(), KEY_DIRECTIONS[key]);
         } else if (key === 'm' || key === 'M') {

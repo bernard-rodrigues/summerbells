@@ -8,6 +8,8 @@
  *     fast combo the oldest tail is closed early instead of piling up voices.
  *   - Purple (expiring) bell: a glassy, "magical" rescue: a quick rising Am7 arpeggio (same scale) with vibrato
  *     and slightly detuned voices.
+ *   - Combo: a discreet extra note on top of the bell, one pentatonic step higher per combo bell,
+ *     so a long combo is heard climbing (same scale, so it never clashes with the bell melody).
  *   - Jump from the ground: a short rising "bloop".
  *
  * Everything shares one short reverb (see SHARED_REVERB) and the context runs at 32 kHz:
@@ -146,6 +148,21 @@ const SummerSynths = (() => {
         });
     };
 
+    /**
+     * Combo sparkle: one pentatonic step above the last for each combo bell (combo 2 starts
+     * at the tonic and climbs through the scale's 5 notes into the next octave, capped two
+     * octaves up so a huge combo stays sweet, not shrill). Short and quiet: a layer over
+     * the bell, not a rival.
+     */
+    const combo = (ctx, output, time, comboCount) => {
+        const notes = SCALE.slice(0, 5);          // The 5 distinct notes (SCALE also lists the octave)
+        const step = Math.max(comboCount - 2, 0);
+        const semitone = Math.min(notes[step % notes.length] + 12 * Math.floor(step / notes.length), 24);
+        const frequency = semitones(TONIC, semitone);
+        voice(ctx, output, { type: 'triangle', frequency, start: time, attack: 0.004, decay: 0.55, gain: 0.045 });
+        voice(ctx, output, { frequency: frequency * 2, start: time, attack: 0.01, decay: 0.35, gain: 0.018 });
+    };
+
     /** Short rising "bloop" for a jump from the ground */
     const jump = (ctx, output, time) => {
         voice(ctx, output, { frequency: 200, glideTo: 640, glideTime: 0.11, start: time, attack: 0.004, decay: 0.17, gain: 0.3 });
@@ -223,7 +240,7 @@ const SummerSynths = (() => {
     /** Height (same unit as the score) -> distance from the ground, 0..1. Changes are felt early. */
     const distanceAt = (height) => Math.pow(Math.min(Math.max(height / 11000, 0), 1), 0.7);
 
-    return { yellowBell, purpleBell, jump, buildOutput, buildReverb, distanceAt, nextNote, BELL_DISTANCE, SHARED_REVERB };
+    return { yellowBell, purpleBell, combo, jump, buildOutput, buildReverb, distanceAt, nextNote, BELL_DISTANCE, SHARED_REVERB };
 })();
 
 function createSound() {
@@ -347,6 +364,7 @@ function createSound() {
             activeBells.push(bell);
         },
         purpleBell: () => play(SummerSynths.purpleBell, () => effects),
+        combo: (comboCount) => play(SummerSynths.combo, () => bells, comboCount),
         jump: () => play(SummerSynths.jump, () => effects),
         setHeight,
         toggleMute: () => setMuted(!muted),
