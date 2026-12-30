@@ -908,3 +908,128 @@ kbd{
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
+
+/* The game just played, one quiet line under the records (see showRecords() in script.js) */
+.last-game{
+    margin-bottom: calc(1.4 * var(--u));
+    padding: calc(0.7 * var(--u)) calc(1.6 * var(--u));
+    border-radius: calc(1.6 * var(--u));
+    font-size: calc(2.1 * var(--u));
+    font-weight: 600;
+    color: var(--bark);
+    background: rgb(255 255 255 / 0.55);
+    box-shadow: inset 0 0 0 calc(0.2 * var(--u)) rgb(214 150 60 / 0.35);
+    font-variant-numeric: tabular-nums;
+}
+
+.last-game[hidden]{
+    display: none;
+}
+
+/* =====================================================================
+   Rescue offer (see maybeOfferRescue() in script.js): a compact card low
+   on the screen while the fall runs in slow motion, so the frog (kept
+   near the middle by the camera) stays in sight above it
+   ===================================================================== */
+
+#rescue{
+    position: absolute;
+    left: 50%;
+    bottom: calc(4 * var(--u));
+    transform: translateX(-50%);
+    z-index: 4;                               /* Above the world and the HUD */
+    width: min(88%, calc(62 * var(--u)));
+    padding: calc(1.8 * var(--u)) calc(2.2 * var(--u));
+    border-radius: calc(2.4 * var(--u));
+    text-align: center;
+    color: var(--bark);
+    background: rgb(255 248 234 / 0.92);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: calc(0.3 * var(--u)) solid rgb(170 100 255 / 0.55);   /* Purple, like the bell it sells */
+    box-shadow: 0 0 calc(2.4 * var(--u)) rgb(150 90 255 / 0.45), 0 calc(0.8 * var(--u)) calc(2.4 * var(--u)) rgb(90 50 120 / 0.3);
+    animation: rescue-in 0.25s ease-out;
+}
+
+#rescue[hidden]{
+    display: none;
+}
+
+@keyframes rescue-in{
+    from { transform: translateX(-50%) translateY(calc(3 * var(--u))) scale(0.92); opacity: 0; }
+    to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+}
+
+#rescue-text{
+    font-size: calc(2.7 * var(--u));
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+/* Time left to decide: the fill empties over the offer, and pulses in the last second */
+.rescue-bar{
+    height: calc(1.1 * var(--u));
+    margin: calc(1.4 * var(--u)) 0;
+    border-radius: calc(0.55 * var(--u));
+    background: rgb(107 68 35 / 0.18);
+    overflow: hidden;
+}
+
+#rescue-bar-fill{
+    height: 100%;
+    width: 100%;
+    border-radius: inherit;
+    background: linear-gradient(to right, #b07fe8, #8a4fd8);
+    transform-origin: left center;
+}
+
+#rescue.urgent #rescue-bar-fill{
+    background: linear-gradient(to right, #f0913c, #e05a3a);
+    animation: rescue-pulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes rescue-pulse{
+    from { filter: brightness(1); }
+    to { filter: brightness(1.45); }
+}
+
+.rescue-buttons{
+    display: flex;
+    gap: calc(1.2 * var(--u));
+}
+
+.rescue-buttons button{
+    flex: 1;
+    min-height: calc(6 * var(--u));           /* A comfortable tap target on a phone */
+    padding: calc(0.8 * var(--u)) calc(1 * var(--u));
+    border: none;
+    border-radius: calc(2 * var(--u));
+    font-size: calc(2.5 * var(--u));
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#rescue-accept{
+    color: white;
+    background: linear-gradient(to bottom, #a678e8, #7d3fd1);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(60 20 110 / 0.4), 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(90 50 150 / 0.35);
+}
+
+#rescue-decline{
+    color: var(--bark);
+    background: linear-gradient(to bottom, #fff3d1, #ffe2a6);
+    box-shadow: inset 0 calc(-0.35 * var(--u)) 0 rgb(214 150 60 / 0.4), 0 calc(0.4 * var(--u)) calc(1 * var(--u)) rgb(150 80 30 / 0.2);
+}
+
+.rescue-buttons button:hover{
+    filter: brightness(1.06);
+}
+
+.rescue-buttons button:active{
+    transform: translateY(calc(0.3 * var(--u)));
+}
+
+.rescue-buttons button:focus-visible{
+    outline: calc(0.3 * var(--u)) solid var(--bark);
+    outline-offset: calc(0.2 * var(--u));
+}

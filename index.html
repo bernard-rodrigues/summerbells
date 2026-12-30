@@ -51,6 +51,8 @@
                             <span>Share</span>
                         </button>
                     </div>
+                    <!-- The game just played, next to the records (hidden until the first one) -->
+                    <p id="last-game" class="last-game" hidden></p>
                     <p class="hint hint-desktop">
                         <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> to hop and steer
                     </p>
@@ -80,6 +82,17 @@
                 <div class="chip" title="Best combo this game">
                     <span class="chip-icon chip-combo" aria-hidden="true">×</span>
                     <span id="combo-score">0</span>
+                </div>
+            </div>
+            <!-- Rescue offer: falling with no bell in reach, trade bells for a purple bell
+                 under the frog. Compact, low on the screen, so it never covers the frog
+                 (the camera keeps the frog near the middle); the bar is the time to decide -->
+            <div id="rescue" role="alertdialog" aria-labelledby="rescue-text" hidden>
+                <p id="rescue-text"></p>
+                <div class="rescue-bar"><div id="rescue-bar-fill"></div></div>
+                <div class="rescue-buttons">
+                    <button id="rescue-accept" type="button"></button>
+                    <button id="rescue-decline" type="button">Deixar cair</button>
                 </div>
             </div>
             <!-- Everything that scrolls with the camera lives in #world -->
