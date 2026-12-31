@@ -89,10 +89,11 @@
                  The counter stays up through the fall: it only goes away when a bell
                  touched falling breaks the combo, or the game ends -->
             <div id="combo" aria-live="polite"><span class="combo-label">Combo</span> <span class="combo-x">×</span><span id="combo-count">2</span></div>
-            <!-- Speech cloud with a bell in it (see updateBellCloud() in script.js): only
-                 while a combo runs and the frog has flown above every bell, so none is
-                 on screen; it sits low, lined up with the highest bell below -->
-            <div id="bell-cloud" aria-hidden="true"><span class="bell-cloud-bell"></span><span class="bell-cloud-tail"></span></div>
+            <!-- Speech clouds with a bell in each (see updateBellClouds() in script.js):
+                 while a combo runs, one little cloud per bell below the screen, lined
+                 up with it, even when other bells are visible. The pooled cloud
+                 elements are created by script.js -->
+            <div id="bell-clouds" aria-hidden="true"></div>
             <div id="score">
                 <div class="chip" title="Height">
                     <svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l6 7h-4v9h-4v-9H6z" /></svg>

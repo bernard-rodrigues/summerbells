@@ -124,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rescueBarFill = document.getElementById('rescue-bar-fill');
     const rescueAcceptButton = document.getElementById('rescue-accept');
     const rescueDeclineButton = document.getElementById('rescue-decline');
-    const bellCloud = document.getElementById('bell-cloud');
+    const bellClouds = document.getElementById('bell-clouds');
 
     // --- Sky (see sky.js) ---
     const sky = createSky(container);
@@ -683,49 +683,94 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     /**
-     * The speech cloud with a bell in it, low on the screen: it appears only in one
-     * specific situation — a combo is running (x2 or more) and the frog has flown
-     * above every bell, so none is on screen. Then the cloud lines up horizontally
-     * with the highest bell below, tail pointing down at it, so the player knows
-     * where to fall to keep the combo; the little bell inside turns purple when
-     * that highest bell is an expiring one. It goes away the moment any bell is
-     * back on screen, the combo breaks, or a rescue offer opens (the card owns
-     * the bottom of the screen then, and a fatal fall has broken the combo anyway).
+     * Speech clouds with a bell in each, low on the screen: while a combo is
+     * running (x2 or more) and the frog is in the air, EVERY available bell
+     * below the screen gets its own little cloud, lined up horizontally with
+     * it, tail pointing down — even when other bells are on screen (those need
+     * no cloud; they are already there). So the player can choose where to
+     * fall to keep the combo instead of being steered to a single bell. The
+     * little bell inside turns purple for an expiring bell. Depth reads by
+     * opacity and stacking: the highest bell's cloud is fully opaque and in
+     * front, and clouds fade the further their bell sits below the highest
+     * one (fully faded 75% of a screen below it), so overlapping clouds still
+     * sort themselves out. A cloud pops in fast, rising and growing like a
+     * little balloon inflating, only when it appears (or changes bell);
+     * repositioning never re-pops it. Clouds vanish instantly — no exit
+     * animation — when their bell reaches the screen, the combo breaks, or a
+     * rescue offer opens (the card owns the bottom of the screen then, and a
+     * fatal fall has broken the combo anyway).
      *
      * Which bells count: a bell still flying to its spot after a rescue is not
-     * "the highest bell" yet — its destination is set but it is not there, and
-     * pointing at the destination would lie about where it is. A bell whose beam
-     * is still travelling (activeAt in the future) already sits at its destination,
-     * so it counts as the highest bell even before it lights up; but it does not
-     * count as visible until it lights up, because until then nothing is drawn
-     * there. A flying bell on screen does count as visible: the player can see it.
+     * available yet — its destination is set but it is not there, and pointing
+     * at the destination would lie about where it is. A bell whose beam is
+     * still travelling (activeAt in the future) already sits at its destination,
+     * so it counts as available even before it lights up. A bell on screen
+     * gets no cloud, lit or not: it is already where the player can see it
+     * (or is about to light up there).
+     *
+     * The clouds are a fixed pool (there are never more than five bells),
+     * created once here and only repositioned by render() — no DOM churn.
      */
+    const bellCloudPool = Array.from({ length: 5 }, () => {
+        const cloud = document.createElement('div');
+        cloud.className = 'bell-cloud';
+        cloud.innerHTML = '<span class="bell-cloud-bell"></span><span class="bell-cloud-tail"></span>';
+        bellClouds.appendChild(cloud);
+        return cloud;
+    });
     let bellCloudKey = null;              // Last cloud state drawn, so render() only writes on change
-    const updateBellCloud = (cameraY) => {
-        let highest = null;
-        let anyVisible = false;
+    const bellCloudShown = bellCloudPool.map(() => null);   // Bell each pooled cloud currently points at
+    const hideBellClouds = () => {
+        bellCloudPool.forEach((cloud, index) => {
+            cloud.classList.remove('visible');
+            bellCloudShown[index] = null;
+        });
+        bellCloudKey = '';
+    };
+    const updateBellClouds = (cameraY) => {
+        const below = [];                 // Available bells under the screen, highest last
         for (const bell of bells) {
-            // Screen position of the bell's bottom, in % of the container height
-            const screenBottom = (bell.flight ? bell.visualY : bell.y) - cameraY;
-            const onScreen = screenBottom < 100 && screenBottom + bellSize > 0;
-            if (onScreen && (bell.flight || simulationTime >= bell.activeAt)) anyVisible = true;
-            if (!bell.flight && (!highest || bell.y > highest.y)) highest = bell;
+            if (!bell.flight && bell.y - cameraY + bellSize <= 0) below.push(bell);
         }
-        // The cloud is for bells below the screen: if the highest is not below it,
-        // either one is visible or they are all above, and neither is its situation
-        const show = state.combo >= 2 && state.isJumping && !rescueOffer && !anyVisible
-            && highest !== null && highest.y - cameraY + bellSize <= 0;
-        const key = show ? `${highest.x.toFixed(2)} ${highest.expiring}` : '';
+        below.sort((a, b) => a.y - b.y);  // Lowest first: drawn first, faded most, behind
+        const show = state.combo >= 2 && state.isJumping && !rescueOffer && below.length > 0;
+        const highestY = show ? below[below.length - 1].y : 0;
+        const key = show
+            ? below.map(bell => `${bell.x.toFixed(2)},${(highestY - bell.y).toFixed(1)},${bell.expiring}`).join(' ')
+            : '';
         if (key === bellCloudKey) return;
         bellCloudKey = key;
-        bellCloud.classList.toggle('visible', show);
-        if (!show) return;
-        // Keep the whole cloud inside the frame near the walls; the tail slides
-        // sideways instead, so it still points at the bell's exact x
-        const center = clamp(highest.x, 9, 91);
-        bellCloud.style.left = `${center}%`;
-        bellCloud.style.setProperty('--tail-offset', `${(highest.x - center).toFixed(2)}cqw`);
-        bellCloud.classList.toggle('expiring', highest.expiring);
+        bellCloudPool.forEach((cloud, index) => {
+            const bell = show ? below[index] : null;
+            const entering = !!bell && bellCloudShown[index] !== bell;
+            bellCloudShown[index] = bell;
+            cloud.classList.toggle('visible', !!bell);
+            if (!bell) return;
+            if (entering) {
+                // Pop in like a notification: rise from below growing like a
+                // little balloon, quick but slow enough to see it arrive, with
+                // a gentle overshoot before settling. Only on entry (or a
+                // change of bell) — plain repositioning below never re-triggers
+                // it, and leaving is instant (no transition on .bell-cloud), so
+                // a pop still running when the cloud hides is cancelled here
+                // before the next one.
+                cloud.getAnimations().forEach(animation => animation.cancel());
+                cloud.animate([
+                    { transform: 'translateX(-50%) translateY(calc(2 * var(--u))) scale(0.4)' },
+                    { transform: 'translateX(-50%) translateY(calc(-0.18 * var(--u))) scale(1.07)', offset: 0.75 },
+                    { transform: 'translateX(-50%) translateY(0) scale(1)' },
+                ], { duration: 520, easing: 'cubic-bezier(.3,.65,.4,1)' });
+            }
+            // Keep the whole cloud inside the frame near the walls; the tail slides
+            // sideways instead, so it still points at the bell's exact x
+            const center = clamp(bell.x, 6, 94);
+            cloud.style.left = `${center}%`;
+            cloud.style.setProperty('--tail-offset', `${(bell.x - center).toFixed(2)}cqw`);
+            // Highest bell opaque and in front; 75% of a screen below it, fully faded
+            cloud.style.setProperty('--cloud-opacity', clamp(1 - (highestY - bell.y) / 75, 0.35, 1).toFixed(3));
+            cloud.style.zIndex = index + 1;
+            cloud.classList.toggle('expiring', bell.expiring);
+        });
     };
 
     /** The rabbit touched a bell: score, split it, update the other bells and boost the rabbit */
@@ -894,8 +939,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const hideCombo = () => {
         comboDisplay.classList.remove('visible');
-        bellCloud.classList.remove('visible');            // No combo, no cloud pointing at the next bell
-        bellCloudKey = '';
+        hideBellClouds();                                 // No combo, no clouds pointing at the next bells
     };
 
     // =====================================================================
@@ -1104,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateCurvedBeams(now);
 
         const face = rabbitFace(simulationTime);
-        updateBellCloud(cameraY);                         // Combo counter stays up; the cloud points down if needed
+        updateBellClouds(cameraY);                        // Combo counter stays up; clouds point down if needed
         updateSparks(now, cameraY);                       // No-op unless a bell was just touched
         if (rabbitEl.dataset.face !== face) rabbitEl.dataset.face = face;
         leaveTrail(now, face);
