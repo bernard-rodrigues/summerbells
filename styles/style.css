@@ -1,14 +1,10 @@
 @import url('./reset.css');
 
-@keyframes bounce {
-    0%, 100% {
-        transform: translateY(-50%);
-        animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
-    }
-    50% {
-        transform: translateY(0);
-        animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
-    }
+/* The game bells swing gently, as if ringing: a slight turn to each side around
+   the top of the bell (see .bell-sprite). The logo bell has its own, wider swing. */
+@keyframes bell-swing {
+    0%, 100% { transform: rotate(10deg); }
+    50% { transform: rotate(-10deg); }
 }
 
 /* Cozy summer palette, shared by the page and the UI */
@@ -709,7 +705,7 @@ kbd{
 }
 
 /* The outer element is positioned (and scaled when popping in / dissolving);
-   the inner sprite does the idle bounce, so the two animations don't fight */
+   the inner sprite does the idle swing, so the two animations don't fight */
 .bell{
     aspect-ratio: 1 / 1;
     height: 3%;
@@ -718,15 +714,22 @@ kbd{
     z-index: 20;
 }
 
-/* Bells stand out from the scenery: a thin dark outline (for light skies), a golden glow
-   (for dark backgrounds) and a pulsing halo behind them.
+/* Bells stand out from the scenery at any hour. --daylight (set in script.js from the
+   sky lightness) is 1 on the bright day sky and 0 at night. By day each bell sits on a
+   soft cream plate, in the same language as the record cards, because a golden glow
+   would wash out against the pale sky, clouds and sun; as the sky darkens the plate
+   fades and the golden (or purple) glow takes over, exactly as it always looked at
+   night. The bell itself never changes: thin dark outline, golden glow.
    Both filter lists have the same functions, so the change to "expiring" animates smoothly. */
 .bell-sprite{
     width: 100%;
     height: 100%;
     background-image: url(../assets/images/bell.png);
     background-size: 100%;
-    animation: bounce 1s infinite ease-out;
+    /* Swing from the top knob of the bell; each bell starts at a random point of
+       the cycle (negative delay set in createBell), so they don't ring in unison */
+    transform-origin: 50% 6%;
+    animation: bell-swing 1.4s ease-in-out infinite;
     filter:
         hue-rotate(0deg) saturate(1) brightness(1)
         drop-shadow(0 0 0.12vh rgb(70 45 0 / 0.95))
@@ -737,20 +740,34 @@ kbd{
 .bell::before{
     content: '';
     position: absolute;
-    inset: -90%;
+    /* The cream plate hugs the bell by day; the night glow spreads wider */
+    inset: calc(-90% + 28% * var(--daylight, 1));
     z-index: -1;
     border-radius: 50%;
-    background: radial-gradient(circle, rgb(255 240 150 / 0.7) 0%, rgb(255 215 80 / 0.3) 35%, transparent 65%);
+    background: radial-gradient(circle,
+        color-mix(in srgb, rgb(255 243 209 / 0.88) calc(var(--daylight, 1) * 100%), rgb(255 240 150 / 0.7)) 0%,
+        color-mix(in srgb, rgb(255 226 166 / 0.6) calc(var(--daylight, 1) * 100%), rgb(255 215 80 / 0.3)) calc(35% + 17% * var(--daylight, 1)),
+        color-mix(in srgb, rgb(255 226 166 / 0.18) calc(var(--daylight, 1) * 100%), transparent) calc(65% + 3% * var(--daylight, 1)),
+        transparent calc(65% + 11% * var(--daylight, 1)));
     animation: halo 1.6s ease-in-out infinite;
     transition: opacity 0.3s;
 }
 
+/* The halo pulses wide and bright at night; by day the cream plate only breathes,
+   so it reads as a steady seal behind the bell instead of a flashing disc */
 @keyframes halo{
-    0%, 100% { transform: scale(0.8); opacity: 0.6; }
-    50% { transform: scale(1.1); opacity: 1; }
+    0%, 100% {
+        transform: scale(calc(0.8 + 0.15 * var(--daylight, 1)));
+        opacity: calc(0.6 + 0.32 * var(--daylight, 1));
+    }
+    50% {
+        transform: scale(calc(1.1 - 0.08 * var(--daylight, 1)));
+        opacity: 1;
+    }
 }
 
-/* Bells with one round left: purple and faded, with a purple outline and halo */
+/* Bells with one round left: purple and faded, with a purple outline and halo.
+   By day they get the same cream plate as the golden bells. */
 .bell.expiring .bell-sprite{
     filter:
         hue-rotate(220deg) saturate(1.8) brightness(0.8)
@@ -760,7 +777,11 @@ kbd{
 }
 
 .bell.expiring::before{
-    background: radial-gradient(circle, rgb(220 190 255 / 0.5) 0%, rgb(170 120 255 / 0.2) 35%, transparent 65%);
+    background: radial-gradient(circle,
+        color-mix(in srgb, rgb(255 243 209 / 0.88) calc(var(--daylight, 1) * 100%), rgb(220 190 255 / 0.5)) 0%,
+        color-mix(in srgb, rgb(255 226 166 / 0.6) calc(var(--daylight, 1) * 100%), rgb(170 120 255 / 0.2)) calc(35% + 17% * var(--daylight, 1)),
+        color-mix(in srgb, rgb(255 226 166 / 0.18) calc(var(--daylight, 1) * 100%), transparent) calc(65% + 3% * var(--daylight, 1)),
+        transparent calc(65% + 11% * var(--daylight, 1)));
 }
 
 /* Light beam from a touched bell to each of its 3 new bells */
