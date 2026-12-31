@@ -826,11 +826,15 @@ kbd{
     z-index: 10;
 }
 
-.sparkle-particle{
+/* Sparks canvas: screen-space, above the world but below the HUD. It is only
+   drawn while sparks are alive, and never takes input (see script.js) */
+#sparks{
     position: absolute;
-    border-radius: 50%;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-    z-index: 30;
+    z-index: 1;
 }
 
 #floor svg{
@@ -939,6 +943,94 @@ kbd{
     font-size: calc(3.4 * var(--u));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+}
+
+/* Speech cloud with a bell in it (see updateBellCloud() in script.js): only while a
+   combo runs and the frog has flown above every bell. It sits low, lined up with the
+   highest bell below the screen (left is set in script.js, clamped near the walls;
+   --tail-offset slides the tail so it still points at the bell's exact x), in the
+   cream-and-honey language of the record cards, so it reads as part of the game */
+#bell-cloud{
+    position: absolute;
+    left: 50%;
+    bottom: calc(3.4 * var(--u));
+    transform: translateX(-50%) translateY(calc(1.6 * var(--u))) scale(0.85);
+    z-index: 3;                               /* Above the world, below the rescue card */
+    width: calc(11 * var(--u));
+    height: calc(8.6 * var(--u));
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 52% 48% 55% 45% / 58% 55% 45% 42%;
+    background: linear-gradient(to bottom, #fff8ea, #ffe9bd);
+    border: calc(0.28 * var(--u)) solid rgb(245 180 60 / 0.75);
+    box-shadow:
+        inset 0 calc(-0.5 * var(--u)) 0 rgb(214 150 60 / 0.35),
+        0 calc(0.5 * var(--u)) calc(1.4 * var(--u)) rgb(120 70 30 / 0.28);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+}
+
+/* Puffy bumps, so the bubble reads as a little cloud and not a plain oval */
+#bell-cloud::before,
+#bell-cloud::after{
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    background: inherit;
+    z-index: -1;
+}
+
+#bell-cloud::before{
+    width: 46%;
+    height: 62%;
+    left: 4%;
+    top: -16%;
+}
+
+#bell-cloud::after{
+    width: 38%;
+    height: 54%;
+    right: 6%;
+    top: -10%;
+}
+
+#bell-cloud.visible{
+    opacity: 1;
+    transform: translateX(-50%);
+}
+
+/* The tail: a little triangle under the cloud, pointing down at the bell */
+.bell-cloud-tail{
+    position: absolute;
+    left: calc(50% + var(--tail-offset, 0cqw));
+    bottom: calc(-1.9 * var(--u));
+    transform: translateX(-50%);
+    width: calc(3.4 * var(--u));
+    height: calc(2.6 * var(--u));
+    background: linear-gradient(to bottom, #ffe9bd, #fff3d1);
+    clip-path: polygon(8% 0, 92% 0, 50% 100%);
+    filter: drop-shadow(0 calc(0.3 * var(--u)) calc(0.3 * var(--u)) rgb(120 70 30 / 0.3));
+}
+
+/* The bell inside, swinging like the game bells; purple when the highest bell is */
+.bell-cloud-bell{
+    width: calc(5.2 * var(--u));
+    height: calc(5.2 * var(--u));
+    background: url(../assets/images/bell.png) center / contain no-repeat;
+    transform-origin: 50% 6%;
+    animation: bell-swing 1.4s ease-in-out infinite;
+    filter:
+        hue-rotate(0deg) saturate(1) brightness(1)
+        drop-shadow(0 0 calc(0.35 * var(--u)) rgb(255 215 70 / 0.8));
+    transition: filter 0.3s;
+}
+
+#bell-cloud.expiring .bell-cloud-bell{
+    filter:
+        hue-rotate(220deg) saturate(1.8) brightness(0.8)
+        drop-shadow(0 0 calc(0.35 * var(--u)) rgb(170 100 255 / 0.8));
 }
 
 /* The game just played, in a card like the records above it, with the score

@@ -85,8 +85,14 @@
                     <path class="cross" d="M16 9.5l5 5M21 9.5l-5 5" />
                 </svg>
             </button>
-            <!-- Combo: bells in a row while still going up (see countCombo() in script.js) -->
+            <!-- Combo: bells in a row while still going up (see countCombo() in script.js).
+                 The counter stays up through the fall: it only goes away when a bell
+                 touched falling breaks the combo, or the game ends -->
             <div id="combo" aria-live="polite"><span class="combo-label">Combo</span> <span class="combo-x">×</span><span id="combo-count">2</span></div>
+            <!-- Speech cloud with a bell in it (see updateBellCloud() in script.js): only
+                 while a combo runs and the frog has flown above every bell, so none is
+                 on screen; it sits low, lined up with the highest bell below -->
+            <div id="bell-cloud" aria-hidden="true"><span class="bell-cloud-bell"></span><span class="bell-cloud-tail"></span></div>
             <div id="score">
                 <div class="chip" title="Height">
                     <svg class="chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l6 7h-4v9h-4v-9H6z" /></svg>
@@ -117,6 +123,9 @@
                 <div id="floor"></div>
                 <div id="rabbit"></div>
             </div>
+            <!-- Sparks from a touched bell: one canvas, a fixed particle pool,
+                 drawn only while sparks are alive (see burstSparks in script.js) -->
+            <canvas id="sparks" aria-hidden="true"></canvas>
         </div>
         <!-- Touch screens: a guide for the two controls. The whole left/right half of the screen works
              (see Input in script.js), so these are not real buttons -->
