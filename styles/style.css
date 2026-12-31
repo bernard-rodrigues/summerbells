@@ -734,7 +734,19 @@ kbd{
         hue-rotate(0deg) saturate(1) brightness(1)
         drop-shadow(0 0 0.12vh rgb(70 45 0 / 0.95))
         drop-shadow(0 0 0.7vh rgb(255 215 70 / 0.95));
-    transition: filter 0.3s, opacity 0.3s;
+    /* The yellow -> purple turn: while .turning-purple is on (the spin in
+       markExpiring) the timing below is overridden so the colour swaps
+       while the bell is edge-on; this base timing is just the fallback */
+    transition: filter 0.45s ease-out, opacity 0.45s ease-out;
+}
+
+/* Mid-turn: the bell flips like a coin (600ms, markExpiring) and is edge-on
+   at ~150ms. The colour swap is delayed to that moment and done by the time
+   the bell swings back into view mirrored (~300ms), so the purple is
+   revealed by the spin instead of fading in plain sight. Opacity (the
+   expiring fade) eases across the whole turn. */
+.bell.turning-purple .bell-sprite{
+    transition: filter 0.18s ease-out 0.13s, opacity 0.6s ease-out;
 }
 
 .bell::before{
@@ -769,11 +781,45 @@ kbd{
 /* Bells with one round left: purple and faded, with a purple outline and halo.
    By day they get the same cream plate as the golden bells. */
 .bell.expiring .bell-sprite{
+    /* -140deg lands on the same purple as +220deg, but the turn travels
+       through orange and pink instead of green and cyan */
     filter:
-        hue-rotate(220deg) saturate(1.8) brightness(0.8)
+        hue-rotate(-140deg) saturate(1.8) brightness(0.8)
         drop-shadow(0 0 0.12vh rgb(45 0 85 / 1))
         drop-shadow(0 0 0.7vh rgb(170 100 255 / 0.95));
     opacity: 0.85;
+}
+
+/* Born purple (the rescue bell): no turn, so no colour transition either */
+.bell.born-expiring .bell-sprite{
+    transition: none;
+}
+
+/* The turn's ring: a purple ring expands from the bell and fades while it
+   spins and the colour swaps edge-on (markExpiring). Present enough to
+   catch the eye at bell size — the first, thinner ring read as almost
+   imperceptible. A pseudo-element, so no DOM is created per bell. */
+.bell.turning-purple::after{
+    content: '';
+    position: absolute;
+    inset: -12%;
+    border-radius: 50%;
+    border: 0.55vh solid rgb(170 100 255 / 0.95);
+    background: radial-gradient(circle, rgb(190 130 255 / 0.35) 0%, transparent 70%);
+    box-shadow: 0 0 1.4vh rgb(170 100 255 / 0.8), inset 0 0 1vh rgb(170 100 255 / 0.5);
+    pointer-events: none;
+    animation: turn-ring 0.6s ease-out forwards;
+}
+
+@keyframes turn-ring{
+    from {
+        transform: scale(0.5);
+        opacity: 1;
+    }
+    to {
+        transform: scale(2.4);
+        opacity: 0;
+    }
 }
 
 .bell.expiring::before{
@@ -1039,7 +1085,7 @@ kbd{
 
 .bell-cloud.expiring .bell-cloud-bell{
     filter:
-        hue-rotate(220deg) saturate(1.8) brightness(0.8)
+        hue-rotate(-140deg) saturate(1.8) brightness(0.8)
         drop-shadow(0 0 calc(0.3 * var(--u)) rgb(170 100 255 / 0.8));
 }
 

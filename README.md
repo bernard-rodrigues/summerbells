@@ -26,11 +26,16 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
 - Touching a bell destroys it and splits it into **3 new bells**, shown as beams of light
   going out to where each one appears. A new bell can only be touched once its beam arrives.
 - The **2 siblings** of the touched bell (the bells born together with it) survive **one more
-  round**: they turn purple and translucent (`.expiring`). **Every other bell dissolves.**
-- Expiring bells only catch the frog while it is **falling**: going up, the frog passes through
-  them, so it can't accidentally wipe out the newer bells.
-- When a leftover saves the frog, the yellow bells don't vanish: they **fly** to the 3 new spots
-  (reachable from the frog), leaving a trail of light. The rules are the same; only the visuals change.
+  round**: they turn purple and translucent (`.expiring`) — the turn itself is animated
+  (a 600ms coin-flip spin with the colour swapping while the bell is edge-on, an expanding
+  purple ring and a few small purple sparks), so the player sees which bells just became the
+  predictable leftovers. **Every other bell dissolves.**
+- Expiring bells catch the frog **rising or falling** alike (Bernard's call, in test): they used
+  to only catch a falling frog, back when touching one made the yellow bells vanish and respawn
+  elsewhere, which confused the player's map of the screen. Now the yellow bells **fly** to the
+  3 new spots (reachable from the frog), leaving a trail of light, so each bell can be followed
+  with the eyes and the old confusion is gone. Touched rising, a purple bell builds the combo
+  like any other bell.
 - So there are never more than 5 bells on screen (plus a bought rescue bell, below), and a missed
   bell is at most one second chance.
 
@@ -40,7 +45,8 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
   one after a hop from the ground) starts a new one at 1 (`countCombo()`).
 - From ×2 on, the combo shows at the top center and pops on each new bell; it stays through
   the apex and the whole fall, and only goes away when a bell touched falling breaks the
-  combo (or the game ends). Expiring bells only catch a falling frog, so they always break it.
+  combo (or the game ends). A purple bell touched rising continues the combo like any bell;
+  touched falling, it breaks it like any bell.
 - While a combo runs, a little speech cloud for **every** bell below the screen sits low
   on the screen, each lined up with its bell (purple inside for an expiring one), tail
   pointing down at it — even when other bells are visible, so the player can choose where
