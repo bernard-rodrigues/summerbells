@@ -921,8 +921,12 @@ kbd{
     left: 50%;
     transform: translateX(-50%);
     z-index: 100;
-    background-image: url(../assets/images/frog.png);
+    background-image: url(../assets/images/frog/frog-idle-0.svg);
     background-size: 100%;
+    background-repeat: no-repeat;
+    background-position: center;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
 
 /* The outer element is positioned (and scaled when popping in / dissolving);
@@ -1113,13 +1117,60 @@ kbd{
     display: block;
 }
 
-/* Faces of the frog (chosen by rabbitFace() in script.js) */
+/* Faces & animations of the frog (chosen by rabbitFace() in script.js) */
+@keyframes frog-idle-breath{
+    0%   { background-image: url(../assets/images/frog/frog-idle-0.svg); }
+    42%  { background-image: url(../assets/images/frog/frog-idle-1.svg); }
+    54%  { background-image: url(../assets/images/frog/frog-idle-2.svg); }
+    74%  { background-image: url(../assets/images/frog/frog-idle-1.svg); }
+    88%  { background-image: url(../assets/images/frog/frog-idle-0.svg); }
+    100% { background-image: url(../assets/images/frog/frog-idle-0.svg); }
+}
+
+@keyframes frog-fall-flail{
+    0%   { background-image: url(../assets/images/frog/frog-fall-0.svg); }
+    25%  { background-image: url(../assets/images/frog/frog-fall-1.svg); }
+    50%  { background-image: url(../assets/images/frog/frog-fall-2.svg); }
+    75%  { background-image: url(../assets/images/frog/frog-fall-3.svg); }
+    100% { background-image: url(../assets/images/frog/frog-fall-0.svg); }
+}
+
+@keyframes frog-reach-grab{
+    0%   { background-image: url(../assets/images/frog/frog-reach-0.svg); }
+    50%  { background-image: url(../assets/images/frog/frog-reach-1.svg); }
+    100% { background-image: url(../assets/images/frog/frog-reach-0.svg); }
+}
+
+#rabbit[data-face="idle"]{
+    animation: frog-idle-breath 1.8s steps(1) infinite;
+}
+
+#rabbit[data-face="jump-up"]{
+    background-image: url(../assets/images/frog/frog-jump-up.svg);
+    animation: none;
+}
+
+#rabbit[data-face="jump-apex"]{
+    background-image: url(../assets/images/frog/frog-jump-apex.svg);
+    animation: none;
+}
+
+#rabbit[data-face="jump-down"]{
+    background-image: url(../assets/images/frog/frog-jump-down.svg);
+    animation: none;
+}
+
 #rabbit[data-face="boost"]{
-    background-image: url(../assets/images/frog-boost.png);
+    background-image: url(../assets/images/frog/frog-boost.svg);
+    animation: none;
 }
 
 #rabbit[data-face="fall"]{
-    background-image: url(../assets/images/frog-fall.png);
+    animation: frog-fall-flail 0.36s steps(1) infinite;
+}
+
+#rabbit[data-face="reach"]{
+    animation: frog-reach-grab 0.24s steps(1) infinite;
 }
 
 /* Golden echoes left behind by the frog after a bell boost (see leaveTrail() in script.js).
@@ -1129,7 +1180,7 @@ kbd{
     position: absolute;
     aspect-ratio: 1 / 1;
     height: 5%;
-    transform: translateX(-50%);
+    transform: translateX(-50%) scaleX(var(--echo-flip, 1));
     z-index: 99;                              /* Just behind the frog */
     pointer-events: none;
     filter: drop-shadow(0 0 0.5vh rgb(255 205 60 / 0.95)) drop-shadow(0 0 1.4vh rgb(255 180 40 / 0.6));
@@ -1140,8 +1191,8 @@ kbd{
     position: absolute;
     inset: 0;
     background: linear-gradient(to bottom, #fffbe0, #ffe066 55%, #ffb627);
-    -webkit-mask: url(../assets/images/frog-boost.png) center / 100% no-repeat;
-    mask: url(../assets/images/frog-boost.png) center / 100% no-repeat;
+    -webkit-mask: url(../assets/images/frog/frog-boost.svg) center / 100% no-repeat;
+    mask: url(../assets/images/frog/frog-boost.svg) center / 100% no-repeat;
 }
 
 /* In a combo: the spectrum behind the frog turns multicoloured, one hue per echo
@@ -1162,8 +1213,8 @@ kbd{
 
 .frog-echo.falling::before{
     background: linear-gradient(to bottom, #ffffff, #d8ecff 55%, #a9d1ff);
-    -webkit-mask-image: url(../assets/images/frog-fall.png);
-    mask-image: url(../assets/images/frog-fall.png);
+    -webkit-mask-image: url(../assets/images/frog/frog-fall-0.svg);
+    mask-image: url(../assets/images/frog/frog-fall-0.svg);
 }
 
 /* Combo counter, top center: shows from x2 on, pops on each new bell (see countCombo() in script.js) */
