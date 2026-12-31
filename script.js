@@ -231,9 +231,12 @@ document.addEventListener('DOMContentLoaded', () => {
      * @param {number} y - % of height (world)
      * @param {boolean} expiring - purple bell (purple sparks) or yellow (golden)
      * @param {number|null} accentHue - combo trail hue mixed into a few sparks, or null
+     * @param {number|null} count - sparks to throw (default: the touch burst);
+     *                              the yellow -> purple turn asks for a smaller one
+     * @param {number} speedScale - reach multiplier (the turn's burst stays close)
      */
-    const burstSparks = (x, y, expiring, accentHue = null) => {
-        const count = accentHue === null ? 16 : 18;   // A combo burst is a touch fuller
+    const burstSparks = (x, y, expiring, accentHue = null, count = null, speedScale = 1) => {
+        count ??= accentHue === null ? 16 : 18;   // A combo burst is a touch fuller
         const daylight = lastDaylight < 0 ? 1 : clamp(lastDaylight, 0, 1);
         const alpha = lerp(1, 0.55, daylight);         // Full glow at night, gentler by day
         for (let i = 0; i < count; i++) {
@@ -243,7 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const angle = Math.random() * Math.PI * 2;
             // % of height per second, before drag; sqrt bias puts most sparks
             // in the outer shell of the pop instead of clustering at the centre
-            const speed = 11.5 + 8.5 * Math.sqrt(Math.random());
+            const speed = (11.5 + 8.5 * Math.sqrt(Math.random())) * speedScale;
             const accent = accentHue !== null && i % 4 === 3;
             const hue = accent ? accentHue
                 : expiring ? randomBetween(262, 284) : randomBetween(38, 52);
@@ -452,13 +455,51 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     /**
-     * Bell has one round left: it gets a different color (see .expiring in style.css)
-     * and only catches the rabbit while it is falling (a second chance after a miss),
-     * so the rabbit can fly up through it without wiping out the newer bells.
+     * Bell has one round left: it gets a different color (see .expiring in style.css).
+     * It catches the rabbit rising or falling alike — Bernard's call, in test: the
+     * yellow bells now fly to their new spots when a purple one is touched, so the
+     * player can follow each bell with their eyes and there is no old confusion of
+     * bells vanishing and respawning elsewhere. Touched rising, it builds the combo
+     * like any other bell.
      */
-    const markExpiring = (bell) => {
+    const markExpiring = (bell, animateTurn = true) => {
+        if (bell.expiring) return;        // Already purple: never replays the turn
         bell.expiring = true;
-        bell.el.classList.add('expiring');
+        if (!animateTurn) {
+            // Born purple (the rescue bell): no turn to show, and no colour
+            // transition from yellow either — it simply is purple
+            bell.el.classList.add('expiring', 'born-expiring');
+            return;
+        }
+        // The turn itself (Bernard's ask, reinforced after the first version
+        // read as almost imperceptible): the bell does a little spin — a coin
+        // flip around its vertical axis, scaleX following a cosine through
+        // profile (0) to mirrored (-1) and back, so it turns a full turn and
+        // lands as itself. The colour swaps while it is edge-on: the filter
+        // transition is delayed just past the first profile (see
+        // .turning-purple .bell-sprite), the classic transformation trick, so
+        // the bell that swings back into view is already purple. A purple
+        // ring expands (.turning-purple::after) and a few small purple sparks
+        // pop. The flip animates the sprite's individual `scale` property, so
+        // it composes with the swing (transform rotate) instead of fighting
+        // it, and with the parent's pop-in/dissolve scale. scaleY stretches
+        // at each profile and the whole bell swells a touch mid-turn, so the
+        // spin reads even at bell size.
+        bell.el.classList.add('expiring', 'turning-purple');
+        const center = bellCenter(bell);
+        burstSparks(center.x, center.y, true, null, 7, 0.55);
+        bell.el.firstChild.animate([
+            { scale: '1 1' },
+            { scale: '0.75 1.12', offset: 0.125 },
+            { scale: '0 1.3', offset: 0.25 },        // Edge-on: the colour swaps here
+            { scale: '-0.75 1.12', offset: 0.375 },
+            { scale: '-1.16 1.16', offset: 0.5 },    // Mirrored, swollen a touch
+            { scale: '-0.75 1.12', offset: 0.625 },
+            { scale: '0 1.3', offset: 0.75 },        // Edge-on again, already purple
+            { scale: '0.75 1.12', offset: 0.875 },
+            { scale: '1 1' },
+        ], { duration: 600, easing: 'linear' })
+            .onfinish = () => bell.el.classList.remove('turning-purple');
     };
 
     /** Bell runs out of time and dissolves */
@@ -970,7 +1011,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Same x and only rescueBellDrop below: canReachABell sees it, so no new offer opens
         // for this fall, and the falling frog is guaranteed to land on it.
         const bell = createBell(state.x, Math.max(0, state.y - rescueBellDrop), ++nextGroup);
-        markExpiring(bell);
+        markExpiring(bell, false);        // Born purple: no turn animation
     };
 
     const declineRescue = () => {
@@ -1111,8 +1152,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!isFalling) rescueOfferedThisFall = false;       // Going up again: the next fall is a new fall
         const touched = bells.find(bell =>
             simulationTime >= bell.activeAt &&
-            (!bell.expiring || isFalling) &&                 // Expiring bells only catch a falling rabbit
-            touchesBell(bell));
+            touchesBell(bell));                              // Purple bells catch rising too (see markExpiring)
         if (touched) activateBell(touched);
         else maybeOfferRescue(now);                          // A certainly fatal fall may be bought back
     };
