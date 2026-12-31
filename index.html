@@ -22,10 +22,12 @@
             </div>
             <!-- Parallax scenery: mountains, hills, forest, lake, clouds (see landscape.js) -->
             <div id="landscape"></div>
-            <!-- Opening, then title screen: on page load only the title and records
-                 show while everything loads; the first press reveals the scene and
-                 the music fades in (see the Opening section in script.js). After
-                 that the title fades out as the frog climbs, as it always did. -->
+            <!-- Opening, then title screen: on page load a full screen of its own
+                 (no frame, no controls band) with only title and records while
+                 everything loads; the first press forms the frame, reveals the
+                 scene and fades the music in (see the Opening section in
+                 script.js). After that the title fades out as the frog climbs,
+                 as it always did. -->
             <div id="title">
                 <h1 class="logo">
                     <span class="logo-bell" aria-hidden="true"></span>
@@ -166,11 +168,9 @@
             </div>
         </div>
         <!-- Opening status: a swinging little bell while assets and the music
-             buffers load, then the press-any-button prompt. It lives low on the
-             page — in the controls' band on portrait phones, where that band
-             would otherwise sit empty, and along the bottom of the frame on
-             desktop — never inside the title card. Purely visual (the press
-             anywhere reveals), and it leaves for good at the reveal. -->
+             buffers load, then the press-any-button prompt, low on the full
+             opening screen, never inside the title card. Purely visual (the
+             press anywhere reveals), and it leaves for good at the reveal. -->
         <p id="opening-status" class="opening-status" role="status">
             <span class="opening-bell" aria-hidden="true"></span>
             <span id="opening-text">Loading…</span>

@@ -10,19 +10,20 @@ Plain HTML/CSS/JS, no build step. To run locally, serve the folder (e.g. `npx ht
 and open it in a browser; on a phone, use the computer's local IP on the same Wi-Fi.
 
 ## Opening Screen
-On page load, only the title, tagline and records show (in their usual places) while
-fonts, sprites, scenery and the music/nature buffers load behind them — the audio
-context is prepared suspended and the buffers pre-render with `OfflineAudioContext`,
-which needs no user gesture. Last Game, the control hints and Share wait hidden.
-A swinging little bell marks the loading, low on the page — in the controls' band
-on portrait phones, along the bottom of the frame on desktop — so that band never
-sits empty; when everything is ready (6s timeout, so nobody is ever stuck) it
-becomes **Press any button** / **Tap to start**. That press is consumed by the
-opening — it never jumps — and reveals frog and scenery in a ~900ms fade with the
-title standing still and the already-rendered music fading in, the prompt bowing
-out as the controls fade in. The title card grows smoothly when Last Game/hints/
-Share return, anchored so the logo never moves. The opening happens once per page
-load and never returns, not even after a game over.
+On page load, a full screen of its own — no game frame, no controls band — with
+only the title, tagline and records composed on the cream while fonts, sprites,
+scenery and the music/nature buffers load behind them: the audio context is
+prepared suspended and the buffers pre-render with `OfflineAudioContext`, which
+needs no user gesture. Last Game, the control hints and Share wait hidden. A
+swinging little bell marks the loading, low on the screen; when everything is
+ready (6s timeout, so nobody is ever stuck) it becomes **Press any button** /
+**Tap to start**. That press is consumed by the opening — it never jumps — and
+the frame forms: the game box, born at its final size and scaled up by transform
+to cover the screen, settles back over ~900ms as frog and scenery fade in, the
+already-rendered music fades in, the controls rise into place and the title rides
+the frame in one continuous motion. The title card grows smoothly when Last
+Game/hints/Share return, anchored so the growth goes downwards. The opening
+happens once per page load and never returns, not even after a game over.
 
 ## Controls
 Only two controls, LEFT and RIGHT, the same on every device. There is no jump button: on the
