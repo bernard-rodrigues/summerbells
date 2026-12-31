@@ -160,6 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showMuteState(sound.isMuted());
     // Debug: index.html?sky=12500 shows the sky as if the rabbit were 12500 higher
     const skyPreviewOffset = parseFloat(new URLSearchParams(location.search).get('sky')) || 0;
+    let lastDaylight = -1;                 // Last --daylight written (see render())
 
     // --- Helpers ---
     const lerp = (a, b, t) => a + (b - a) * t;
@@ -336,6 +337,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = document.createElement('div');
         el.className = 'bell';
         el.innerHTML = '<div class="bell-sprite"></div>';
+        // Start the swing mid-cycle at a random point, so bells don't ring in unison
+        el.firstChild.style.animationDelay = `${-Math.random() * 1.4}s`;
         el.style.left = `${x}%`;
         el.style.bottom = `${y}%`;
         world.appendChild(el);
@@ -989,6 +992,14 @@ document.addEventListener('DOMContentLoaded', () => {
         landscape.update(cameraY + skyPreviewOffset, height + skyPreviewOffset, lightness, now);
         sound.setHeight(height + skyPreviewOffset);           // Music and bells sound further away up high
         container.classList.toggle('night', lightness < 45);   // Darker HUD chips on a dark sky
+        // Bells adapt to the sky: --daylight is 1 on the bright day sky (cream plate
+        // behind each bell) and 0 once it is dark enough for the glow to carry them
+        // (see .bell in style.css)
+        const daylight = Math.min(1, Math.max(0, (lightness - 35) / 45));
+        if (Math.abs(daylight - lastDaylight) > 0.002) {
+            lastDaylight = daylight;
+            container.style.setProperty('--daylight', daylight.toFixed(3));
+        }
         updatePage(height + skyPreviewOffset);
 
         const heightText = String(Math.floor(state.maxHeight));

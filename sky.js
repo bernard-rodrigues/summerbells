@@ -2,7 +2,7 @@
  * Sky background, driven by the frog's height (same unit as the "Height" score:
  * 1 = 1% of the screen height).
  *
- *   0      -> 10000 : sky color fades from white/blue to black
+ *   0      -> 10000 : sky color fades from pale blue (almost white) to black
  *   0      -> 9500  : the sun sets along an arc, from the top-center out through the bottom-left
  *                      (yellow -> orange/red, a bit bigger as it goes down)
  *   7500   -> 12500 : the moon rises along the mirrored arc, from the bottom-right to the top-center
@@ -17,6 +17,7 @@
 function createSky(container) {
     // --- Milestones (height) ---
     const SKY_BLACK = 10000;              // Sky is completely black from here on
+    const SKY_LIGHTNESS_START = 91;       // Pale blue at the ground, almost white; the step to black is gentler
     const SUNSET_END = 9500;              // Sun is gone below the screen
     const MOON_START = 7500;              // Moon starts rising
     const MOON_END = 12500;               // Moon reaches its highest point
@@ -41,6 +42,7 @@ function createSky(container) {
     const lerp = (a, b, t) => a + (b - a) * t;
     const randomBetween = (min, max) => min + Math.random() * (max - min);
     const progress = (value, start, end) => clamp((value - start) / (end - start), 0, 1);
+    const lightnessAt = (height) => height < SKY_BLACK ? SKY_LIGHTNESS_START * (1 - height / SKY_BLACK) : 0;
 
     // Each star appears at its own height, so they show up gradually (more of them near the end)
     const stars = Array.from({ length: STAR_COUNT }, () => ({
@@ -91,7 +93,7 @@ function createSky(container) {
         // Moon: the mirrored path, from the bottom-right up to the top-center, slowing down near the top
         const moonrise = progress(height, MOON_START, MOON_END);
         return {
-            lightness: height < SKY_BLACK ? 100 - (height / SKY_BLACK) * 100 : 0,
+            lightness: lightnessAt(height),
             sun: { visible: sunset < 1, angle: lerp(90, 180, sunsetEased), hue: lerp(52, 10, sunsetEased), scale: lerp(1, 1.35, sunset) },
             moon: { visible: moonrise > 0, angle: lerp(0, 90, 1 - Math.pow(1 - moonrise, 2)), opacity: progress(height, MOON_START, MOON_START + 800) },
         };
@@ -197,7 +199,7 @@ function createSky(container) {
      * @returns {number} sky lightness (0..100), so the UI can pick a readable text color
      */
     const update = (height, now) => {
-        const lightness = height < SKY_BLACK ? 100 - (height / SKY_BLACK) * 100 : 0;
+        const lightness = lightnessAt(height);
 
         if (height !== lastHeight) {
             container.style.backgroundColor = `hsl(200, 100%, ${lightness.toFixed(2)}%)`;
