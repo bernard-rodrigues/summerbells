@@ -41,11 +41,13 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
 - From ×2 on, the combo shows at the top center and pops on each new bell; it stays through
   the apex and the whole fall, and only goes away when a bell touched falling breaks the
   combo (or the game ends). Expiring bells only catch a falling frog, so they always break it.
-- A long combo can launch the frog **above every bell**, with none left on screen. While
-  that lasts, a little speech cloud with a bell in it sits low on the screen, lined up with
-  the highest bell below (purple inside if that bell is expiring), tail pointing down at it,
-  so the player knows where to fall to keep the combo (`updateBellCloud()`). It disappears
-  as soon as any bell is back on screen.
+- While a combo runs, a little speech cloud for **every** bell below the screen sits low
+  on the screen, each lined up with its bell (purple inside for an expiring one), tail
+  pointing down at it — even when other bells are visible, so the player can choose where
+  to fall to keep the combo instead of being steered to a single bell
+  (`updateBellClouds()`). The highest bell's cloud is opaque and in front; lower bells'
+  clouds fade with distance. Each cloud pops in fast, rising and growing like a little
+  balloon, and vanishes instantly when its bell reaches the screen or the combo ends.
 - **A combo launches higher**: +12% launch speed per combo bell beyond the first, capped at
   1.5× (×1 = 1, ×2 = 1.12, ×5 = 1.48, ×6 and beyond = 1.5; `comboBoostFactor()`). The new
   easy/risky bells are placed for that launch (their heights scale with speed², like the height

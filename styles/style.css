@@ -945,36 +945,46 @@ kbd{
     font-variant-numeric: tabular-nums;
 }
 
-/* Speech cloud with a bell in it (see updateBellCloud() in script.js): only while a
-   combo runs and the frog has flown above every bell. It sits low, lined up with the
-   highest bell below the screen (left is set in script.js, clamped near the walls;
-   --tail-offset slides the tail so it still points at the bell's exact x), in the
-   cream-and-honey language of the record cards, so it reads as part of the game */
-#bell-cloud{
+/* Speech clouds with a bell in each (see updateBellClouds() in script.js): while a
+   combo runs, one little cloud per bell below the screen — even when other bells are
+   visible — low and lined up with it (left is set in script.js, clamped near the
+   walls; --tail-offset slides the tail so it still points at the bell's exact x), in
+   the cream-and-honey language of the record cards, so they read as part of the
+   game. --cloud-opacity and z-index come from script.js: the highest bell's cloud is
+   opaque and in front, lower bells' clouds fade behind it. Entry pops (rising and
+   growing, transform-origin at the bottom by the tail) are animated from script.js;
+   there is deliberately no transition here, so leaving is instant */
+#bell-clouds{
+    position: absolute;
+    inset: 0;
+    z-index: 3;                               /* Above the world, below the rescue card */
+    pointer-events: none;
+}
+
+.bell-cloud{
     position: absolute;
     left: 50%;
-    bottom: calc(3.4 * var(--u));
-    transform: translateX(-50%) translateY(calc(1.6 * var(--u))) scale(0.85);
-    z-index: 3;                               /* Above the world, below the rescue card */
-    width: calc(11 * var(--u));
-    height: calc(8.6 * var(--u));
+    bottom: calc(3.2 * var(--u));
+    transform: translateX(-50%);
+    transform-origin: 50% 100%;               /* The pop grows upward from the tail */
+    width: calc(7.5 * var(--u));
+    height: calc(5.9 * var(--u));
     display: flex;
     justify-content: center;
     align-items: center;
     border-radius: 52% 48% 55% 45% / 58% 55% 45% 42%;
     background: linear-gradient(to bottom, #fff8ea, #ffe9bd);
-    border: calc(0.28 * var(--u)) solid rgb(245 180 60 / 0.75);
+    border: calc(0.22 * var(--u)) solid rgb(245 180 60 / 0.75);
     box-shadow:
-        inset 0 calc(-0.5 * var(--u)) 0 rgb(214 150 60 / 0.35),
-        0 calc(0.5 * var(--u)) calc(1.4 * var(--u)) rgb(120 70 30 / 0.28);
+        inset 0 calc(-0.4 * var(--u)) 0 rgb(214 150 60 / 0.35),
+        0 calc(0.4 * var(--u)) calc(1.1 * var(--u)) rgb(120 70 30 / 0.28);
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.25s, transform 0.25s;
 }
 
 /* Puffy bumps, so the bubble reads as a little cloud and not a plain oval */
-#bell-cloud::before,
-#bell-cloud::after{
+.bell-cloud::before,
+.bell-cloud::after{
     content: '';
     position: absolute;
     border-radius: 50%;
@@ -982,22 +992,22 @@ kbd{
     z-index: -1;
 }
 
-#bell-cloud::before{
+.bell-cloud::before{
     width: 46%;
     height: 62%;
     left: 4%;
     top: -16%;
 }
 
-#bell-cloud::after{
+.bell-cloud::after{
     width: 38%;
     height: 54%;
     right: 6%;
     top: -10%;
 }
 
-#bell-cloud.visible{
-    opacity: 1;
+.bell-cloud.visible{
+    opacity: var(--cloud-opacity, 1);
     transform: translateX(-50%);
 }
 
@@ -1005,32 +1015,32 @@ kbd{
 .bell-cloud-tail{
     position: absolute;
     left: calc(50% + var(--tail-offset, 0cqw));
-    bottom: calc(-1.9 * var(--u));
+    bottom: calc(-1.5 * var(--u));
     transform: translateX(-50%);
-    width: calc(3.4 * var(--u));
-    height: calc(2.6 * var(--u));
+    width: calc(2.6 * var(--u));
+    height: calc(2 * var(--u));
     background: linear-gradient(to bottom, #ffe9bd, #fff3d1);
     clip-path: polygon(8% 0, 92% 0, 50% 100%);
-    filter: drop-shadow(0 calc(0.3 * var(--u)) calc(0.3 * var(--u)) rgb(120 70 30 / 0.3));
+    filter: drop-shadow(0 calc(0.25 * var(--u)) calc(0.25 * var(--u)) rgb(120 70 30 / 0.3));
 }
 
-/* The bell inside, swinging like the game bells; purple when the highest bell is */
+/* The bell inside, swinging like the game bells; purple for an expiring bell */
 .bell-cloud-bell{
-    width: calc(5.2 * var(--u));
-    height: calc(5.2 * var(--u));
+    width: calc(3.6 * var(--u));
+    height: calc(3.6 * var(--u));
     background: url(../assets/images/bell.png) center / contain no-repeat;
     transform-origin: 50% 6%;
     animation: bell-swing 1.4s ease-in-out infinite;
     filter:
         hue-rotate(0deg) saturate(1) brightness(1)
-        drop-shadow(0 0 calc(0.35 * var(--u)) rgb(255 215 70 / 0.8));
+        drop-shadow(0 0 calc(0.3 * var(--u)) rgb(255 215 70 / 0.8));
     transition: filter 0.3s;
 }
 
-#bell-cloud.expiring .bell-cloud-bell{
+.bell-cloud.expiring .bell-cloud-bell{
     filter:
         hue-rotate(220deg) saturate(1.8) brightness(0.8)
-        drop-shadow(0 0 calc(0.35 * var(--u)) rgb(170 100 255 / 0.8));
+        drop-shadow(0 0 calc(0.3 * var(--u)) rgb(170 100 255 / 0.8));
 }
 
 /* The game just played, in a card like the records above it, with the score
