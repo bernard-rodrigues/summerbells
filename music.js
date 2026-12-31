@@ -22,7 +22,11 @@
  * run live instead, exactly as they used to.
  *
  * Usage: const ambience = SummerAmbience.create(ctx, destination, sharedReverb);
+ *        await ambience.ready;            // buffers pre-rendered (opening screen)
  *        ambience.start(time); ambience.schedule(untilTime); ambience.setHeight(height);
+ * Pre-rendering runs from create(), gesture or not (OfflineAudioContext needs
+ * none), so the opening screen can wait for `ready` and the first press only
+ * has to resume the live context and fade the music in.
  */
 const SummerAmbience = (() => {
     // --- Harmony: random voicings from C D E G A only (MIDI note numbers, 60 = C4) ---
@@ -437,6 +441,10 @@ const SummerAmbience = (() => {
         // renders at once; the music starts as soon as the first voicing lands)
         // =================================================================
 
+        // Resolves when every buffer is rendered (or the live fallback has taken
+        // over): the opening screen waits on this before saying "press any button"
+        let markReady;
+        const ready = new Promise((resolve) => { markReady = resolve; });
         if (preRender) {
             (async () => {
                 try {
@@ -469,8 +477,12 @@ const SummerAmbience = (() => {
                     } else if ((!water.buffer || !wind.buffer) && started) {
                         startNatureLive(ctx.currentTime, true);
                     }
+                } finally {
+                    markReady();
                 }
             })();
+        } else {
+            markReady();                                   // Live synths: nothing to wait for
         }
 
         // =================================================================
@@ -485,16 +497,22 @@ const SummerAmbience = (() => {
             output.setDistance(distance);
         };
 
-        /** Starts the music (fading in) and the continuous nature sounds */
-        const start = (time) => {
+        /**
+         * Starts the music (fading in) and the continuous nature sounds.
+         * `fade` is the music's fade-in in seconds (nature a touch quicker);
+         * the opening reveal passes a shorter one than the old first-tap start,
+         * because the buffers are already rendered by then.
+         */
+        const start = (time, fade = 4) => {
+            if (started) return;
             started = true;
             nextChordAt = time;
             nextFrogAt = time + between(1, 3);
             nextBirdAt = time + between(0.5, 2);
             musicBus.gain.setValueAtTime(0, time);
-            musicBus.gain.linearRampToValueAtTime(MUSIC_LEVEL, time + 4);
+            musicBus.gain.linearRampToValueAtTime(MUSIC_LEVEL, time + fade);
             natureBus.gain.setValueAtTime(0, time);
-            natureBus.gain.linearRampToValueAtTime(NATURE_LEVEL, time + 3);
+            natureBus.gain.linearRampToValueAtTime(NATURE_LEVEL, time + fade * 0.75);
             if (!preRender) startNatureLive(time);
             applyHeight(time);
         };
@@ -513,7 +531,10 @@ const SummerAmbience = (() => {
             applyHeight(ctx.currentTime);
         };
 
-        return { start, schedule, setHeight };
+        /** How many buffers are rendered so far (water + wind + pad pool) */
+        const buffersReady = () => (water.buffer ? 1 : 0) + (wind.buffer ? 1 : 0) + pool.length;
+
+        return { start, schedule, setHeight, ready, buffersReady, isStarted: () => started };
     };
 
     return { create };

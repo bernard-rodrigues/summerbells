@@ -100,6 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let simulationTime = 0;               // Game clock (ms): advances only by simulated time, so slow motion
                                           // slows the bells' swing and their activation together with the frog.
                                           // (Visual effects still run on real time: they are only decoration.)
+    let openingPhase = 'loading';         // Opening screen: loading -> ready -> revealing -> done (once per page load)
     let rescueOffer = null;               // Open rescue offer: { cost, expiresAt (real time) }, or null
     let rescueOfferedThisFall = false;    // One offer per fall: declining or letting it expire ends it for that fall
     // --- DOM Element References ---
@@ -125,6 +126,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const rescueAcceptButton = document.getElementById('rescue-accept');
     const rescueDeclineButton = document.getElementById('rescue-decline');
     const bellClouds = document.getElementById('bell-clouds');
+    const titleCard = document.querySelector('.title-card');
+    const openingStatus = document.getElementById('opening-status');
+    const openingText = document.getElementById('opening-text');
 
     // --- Sky (see sky.js) ---
     const sky = createSky(container);
@@ -1198,11 +1202,16 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 'translateX(-50%)'
             : `translateX(-50%) rotate(${state.direction * 15}deg)`;
 
-        // Title fades out as the rabbit goes up
+        // Title fades out as the rabbit goes up (but stands perfectly still
+        // through the opening and its reveal: see the Opening section)
         const height = state.y;
-        title.style.opacity = height < 100 ? 1 - height / 100 : 0;
+        if (openingPhase === 'done') {
+            title.style.opacity = height < 100 ? 1 - height / 100 : 0;
+            title.style.top = height < 100 ? `${30 - 15 * (height / 100)}%` : '0';
+        } else {
+            title.style.opacity = 1;
+        }
         title.classList.toggle('idle', !state.isJumping);     // Its buttons only work with the frog on the ground
-        title.style.top = height < 100 ? `${30 - 15 * (height / 100)}%` : '0';
 
         // Sky (color, sun, moon, stars) follows the height
         const lightness = sky.update(height + skyPreviewOffset, now);
@@ -1248,6 +1257,188 @@ document.addEventListener('DOMContentLoaded', () => {
         render(now);
         requestAnimationFrame(frame);
     };
+
+    // =====================================================================
+    // Opening screen (once per page load)
+    //
+    // Only the title, tagline and records show, in their usual places, while
+    // fonts, sprites, scenery and the music buffers load behind them (the
+    // audio context is prepared suspended; OfflineAudioContext needs no
+    // gesture). Last Game, the control hints and Share wait hidden. The
+    // loading bell and the prompt live low on the page, outside the card —
+    // in the controls' band on portrait phones, along the frame's bottom
+    // on desktop — so that band never sits empty. When everything is ready
+    // the loading line becomes "Press any button"; that press is consumed
+    // by the opening (never a jump) and reveals frog and scenery in a long
+    // fade, title standing still, music fading in already rendered, the
+    // prompt bowing out as the controls fade in. The title card grows
+    // smoothly when Last Game/hints/Share return, anchored so the growth
+    // goes downwards and the logo never moves. After the reveal the game is
+    // exactly as it always was, and the opening never returns.
+    // =====================================================================
+
+    const openingRevealMs = 900;          // Scene fade (and master volume fade)
+    const openingCardMs = 650;            // Title card growing to its new size
+    const openingTimeoutMs = 6000;        // Nobody waits longer than this for the prompt
+    const openingMinMs = 450;             // A breath of loading, even from cache
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let cardAnimationTimer = null;
+
+    /**
+     * Changes the title card's content, animating its size from the old box
+     * to the new one (FLIP): no layout jump, and because the title block is
+     * anchored by its top (see setupOpening), the card only grows downwards.
+     */
+    const animateCard = (change, duration = openingCardMs) => {
+        clearTimeout(cardAnimationTimer);
+        titleCard.style.transition = 'none';
+        titleCard.style.width = '';
+        titleCard.style.height = '';
+        titleCard.style.overflow = '';
+        const from = titleCard.getBoundingClientRect();
+        change();
+        const to = titleCard.getBoundingClientRect();
+        if (reducedMotion || (Math.abs(to.width - from.width) < 1 && Math.abs(to.height - from.height) < 1)) return;
+        titleCard.style.width = `${from.width}px`;
+        titleCard.style.height = `${from.height}px`;
+        titleCard.style.overflow = 'hidden';
+        void titleCard.offsetWidth;                        // Commit the starting box
+        titleCard.style.transition = `width ${duration}ms cubic-bezier(0.22, 1, 0.36, 1), height ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+        titleCard.style.width = `${to.width}px`;
+        titleCard.style.height = `${to.height}px`;
+        cardAnimationTimer = setTimeout(() => {
+            titleCard.style.transition = '';
+            titleCard.style.width = '';
+            titleCard.style.height = '';
+            titleCard.style.overflow = '';
+        }, duration + 50);
+    };
+
+    /** Everything the opening waits for, each piece allowed to fail quietly */
+    const openingLoad = () => {
+        const settle = (promise) => Promise.resolve(promise).catch(() => {});
+        const fonts = document.fonts
+            ? settle(Promise.all([
+                document.fonts.load('700 40px Fredoka'),
+                document.fonts.load('500 40px Fredoka'),
+                document.fonts.load('40px Schoolbell'),
+                document.fonts.ready,
+            ]))
+            : Promise.resolve();
+        const images = Promise.all([
+            './assets/images/frog.png',
+            './assets/images/frog-boost.png',
+            './assets/images/frog-fall.png',
+            './assets/images/bell.png',
+        ].map((src) => settle(new Promise((resolve) => {
+            const image = new Image();
+            image.onload = image.onerror = resolve;
+            image.src = src;
+            if (image.decode) image.decode().then(resolve, resolve);
+        }))));
+        // The scenery is built synchronously at startup; two frames let it lay
+        // out and paint (invisible) so the reveal never shows a half-built scene
+        const scenery = new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const audio = settle(sound.prepare());             // Music + nature buffers, pre-rendered
+        const all = Promise.all([fonts, images, scenery, audio]);
+        const timeout = new Promise((resolve) => setTimeout(resolve, openingTimeoutMs));
+        const minimum = new Promise((resolve) => setTimeout(resolve, openingMinMs));
+        return Promise.all([Promise.race([all, timeout]), minimum]);
+    };
+
+    const openingReady = () => {
+        if (openingPhase !== 'loading') return;
+        openingPhase = 'ready';
+        const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+        // The prompt sits outside the card, so becoming ready changes no
+        // layout: the bell stills and the text starts breathing in place
+        openingStatus.classList.add('ready');
+        openingText.textContent = coarse ? 'Tap to start' : 'Press any button';
+    };
+
+    /** The revealing press: scene and frog fade in, music with them, card grows back */
+    const revealOpening = () => {
+        if (openingPhase !== 'ready') return;
+        openingPhase = 'revealing';
+        document.body.classList.remove('opening');
+        document.body.classList.add('revealing');
+        sound.reveal(openingRevealMs / 1000);
+        // The prompt bows out, then Last Game / hints / Share return and the
+        // card grows smoothly to hold them (they fade in as it grows)
+        openingStatus.animate(
+            [{ opacity: 1 }, { opacity: 0 }],
+            { duration: reducedMotion ? 0 : 250, easing: 'ease-out', fill: 'forwards' },
+        ).onfinish = () => {
+            animateCard(() => {
+                openingStatus.remove();
+                document.body.classList.add('card-returned');   // Last Game/hints/Share join, card grows
+            });
+            titleCard.querySelectorAll('.last-game:not([hidden]), .hint, .share').forEach((el) => {
+                if (getComputedStyle(el).display !== 'none' && !reducedMotion) {
+                    el.animate(
+                        [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+                        { duration: 550, easing: 'ease-out' },
+                    );
+                }
+            });
+        };
+        setTimeout(() => {
+            document.body.classList.remove('revealing', 'card-returned');
+            title.style.top = '';                          // Back to the stylesheet's anchor:
+            title.style.transform = '';                    // same place, now the card is final
+            openingPhase = 'done';
+        }, reducedMotion ? 50 : openingRevealMs + 100);
+    };
+
+    /**
+     * Anchors the title block by the logo's final resting place, so the card
+     * growing underneath never moves the logo; then starts loading.
+     * The final place is measured with the full card (opening class briefly
+     * off, same frame, nothing paints in between).
+     */
+    const setupOpening = () => {
+        document.body.classList.add('measuring');
+        document.body.classList.remove('opening');
+        const containerRect = container.getBoundingClientRect();
+        const logoRect = title.querySelector('.logo').getBoundingClientRect();
+        const anchorPercent = (logoRect.top - containerRect.top) / containerRect.height * 100;
+        document.body.classList.add('opening');
+        void document.body.offsetWidth;                    // Settle invisible before transitions return
+        document.body.classList.remove('measuring');
+        title.style.top = `${anchorPercent}%`;
+        title.style.transform = 'translateX(-50%)';
+        openingLoad().then(openingReady);
+    };
+
+    // The opening eats every press until it has revealed: loading presses do
+    // nothing, the ready press reveals, and none of them ever jump or steer.
+    // Capture phase, so mute/share/steering never see the revealing press.
+    document.addEventListener('pointerdown', (event) => {
+        if (openingPhase !== 'loading' && openingPhase !== 'ready') return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (openingPhase === 'ready') revealOpening();
+    }, { capture: true });
+
+    document.addEventListener('keydown', (event) => {
+        if (openingPhase !== 'loading' && openingPhase !== 'ready') return;
+        if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (openingPhase === 'ready' && !event.repeat) revealOpening();
+    }, { capture: true });
+
+    // A resize mid-growth: drop the explicit card size, let layout settle
+    window.addEventListener('resize', () => {
+        if (openingPhase === 'done') return;
+        clearTimeout(cardAnimationTimer);
+        titleCard.style.transition = '';
+        titleCard.style.width = '';
+        titleCard.style.height = '';
+        titleCard.style.overflow = '';
+    });
 
     // =====================================================================
     // Input
@@ -1337,6 +1528,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Start ---
     updateProportions();
-    resetGame();
+    resetGame();                                           // Records on the card, first bell placed
+    setupOpening();                                        // Title + records while everything loads
     requestAnimationFrame(frame);
 });

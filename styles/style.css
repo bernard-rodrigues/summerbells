@@ -281,6 +281,171 @@ main{
         0 0 calc(1.6 * var(--u)) rgb(255 250 235 / 0.9);
 }
 
+/* Opening (page load only, see script.js): just the title, tagline and records,
+   in their usual places, while fonts, sprites, scenery and the music buffers
+   load behind them. The scene, frog, HUD and controls wait invisible, then the
+   first press fades them in over ~900ms with the title standing still. The
+   loading bell and the prompt sit low on the page (see .opening-status), in
+   the controls' band on portrait phones. The card grows smoothly (script.js
+   animates its size) when, at the reveal, Last Game / hints / Share come back. */
+body.opening #sky, body.opening #landscape, body.opening #world, body.opening #score,
+body.opening #mute, body.opening #combo, body.opening #bell-clouds, body.opening #sparks,
+body.opening #controls,
+body.revealing #sky, body.revealing #landscape, body.revealing #world, body.revealing #score,
+body.revealing #mute, body.revealing #combo, body.revealing #bell-clouds, body.revealing #sparks,
+body.revealing #controls{
+    transition: opacity 0.9s ease;
+}
+
+/* Measuring the title anchor (script.js setupOpening) must not fade anything */
+body.measuring *{
+    transition: none !important;
+}
+
+body.opening #sky,
+body.opening #landscape,
+body.opening #world,
+body.opening #score,
+body.opening #mute,
+body.opening #combo,
+body.opening #bell-clouds,
+body.opening #sparks,
+body.opening #controls{
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* What waits behind the title during the opening: the warm page, inside the
+   frame. A fading layer of its own, NOT the container's background — the
+   container's background-color is the sky (sky.js paints it by height), and
+   a gradient there would cover the sky for the whole game. This layer sits
+   behind the scene, shows only while opening, and fades out with the reveal,
+   leaving the pale-blue dawn sky (lightness 91 at the ground) untouched. */
+#container::before{
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, #fff3d8, var(--peach) 60%, #f6cf9f);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.9s ease;
+}
+
+body.opening #container::before{
+    opacity: 1;
+}
+
+/* Last Game, the control hints and Share only join after the reveal, in the
+   same change that removes the prompt, so the card grows to hold them */
+body.opening .last-game,
+body.opening .hint,
+body.opening .share,
+body.revealing:not(.card-returned) .last-game,
+body.revealing:not(.card-returned) .hint,
+body.revealing:not(.card-returned) .share{
+    display: none;
+}
+
+/* Anchor the title block by the logo's final resting place from the first
+   paint (script.js measures it exactly and inlines it); the card growing
+   underneath then never moves the logo */
+body.opening #title,
+body.revealing #title{
+    top: 12.8%;
+    transform: translateX(-50%);
+}
+
+/* The loading bell and the prompt live low on the page, outside the title
+   card: along the bottom of the frame on desktop, and centered in the
+   controls' band on portrait phones (that band would otherwise sit empty
+   while the arrows wait invisible). Purely visual — the press anywhere on
+   the page reveals, so it never takes the touch itself. */
+.opening-status{
+    display: none;                            /* Only while body.opening / body.revealing */
+    position: fixed;
+    left: 50%;
+    /* Just inside the frame's bottom edge (the frame is the centered 3:4 box) */
+    bottom: calc((100dvh - min(calc(100vw - 4vh), calc((100dvh - 6vh) * 0.75)) * 4 / 3) / 2 + clamp(18px, 4vh, 40px));
+    transform: translateX(-50%);
+    z-index: 10;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 22px 10px 16px;
+    border-radius: 999px;
+    background: rgb(255 248 234 / 0.82);
+    border: 3px solid rgb(255 255 255 / 0.8);
+    box-shadow: 0 6px 0 rgb(214 150 90 / 0.45), 0 10px 22px rgb(150 80 30 / 0.2);
+    font-size: clamp(19px, 2.6vh, 24px);
+    font-weight: 600;
+    color: var(--bark);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+body.opening .opening-status,
+body.revealing .opening-status{
+    display: flex;
+}
+
+/* Portrait phones: centered in the controls' band under the game (the band
+   spans from just below the frame to the bottom padding) */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait){
+    .opening-status{
+        top: calc(env(safe-area-inset-top)
+            + min(100vw, calc((100dvh - env(safe-area-inset-top) - 160px) * 0.75)) * 4 / 3
+            + 7px + 14px);                    /* Frame band + the gap under it */
+        /* The controls cap at 260px tall; any slack stays under them, so the
+           status centers on the buttons themselves, not on the whole slack */
+        bottom: calc(max(14px, env(safe-area-inset-bottom)) + max(0px,
+            100dvh - env(safe-area-inset-top)
+            - min(100vw, calc((100dvh - env(safe-area-inset-top) - 160px) * 0.75)) * 4 / 3
+            - 7px - 14px - max(14px, env(safe-area-inset-bottom)) - 260px));
+        left: 0;
+        right: 0;
+        transform: none;
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+        font-size: clamp(20px, 2.8dvh, 26px);
+    }
+}
+
+/* Lying down, the controls flank the game; the prompt keeps the bottom of
+   the frame, like desktop */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape){
+    .opening-status{
+        bottom: clamp(14px, 4dvh, 32px);
+    }
+}
+
+/* The loading bell swings like the game bells; it stills once we are ready */
+.opening-bell{
+    width: 26px;
+    height: 26px;
+    flex: none;
+    background: url(../assets/images/bell.png) center / contain no-repeat;
+    transform-origin: 50% 6%;
+    animation: bell-swing 1.1s ease-in-out infinite;
+    filter: drop-shadow(0 0 7px rgb(255 215 70 / 0.9));
+}
+
+.opening-status.ready .opening-bell{
+    animation: none;
+}
+
+/* Ready: the prompt breathes, like a notification waiting to be tapped */
+.opening-status.ready #opening-text{
+    animation: opening-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes opening-pulse{
+    0%, 100% { opacity: 0.55; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.05); }
+}
+
 /* Records and controls on a frosted cream card */
 .title-card{
     margin-top: calc(2.4 * var(--u));
@@ -300,6 +465,13 @@ main{
     justify-content: center;
     gap: calc(1 * var(--u));
     margin-bottom: calc(1.6 * var(--u));
+}
+
+/* During the opening the records are the card's last row (the prompt lives
+   down in the controls' band), so no trailing margin under them */
+body.opening .records,
+body.revealing:not(.card-returned) .records{
+    margin-bottom: 0;
 }
 
 /* Share the records (a picture with the sky at the best height, see share.js).
