@@ -16,9 +16,12 @@
  * a convolver is the heaviest node in Web Audio, and this material has nothing to say
  * above 16 kHz, so weak phones get a third of the audio cost back for free.
  *
- * Browsers only allow audio after a user gesture, so the audio context is created/resumed on the
- * first tap, click or key press. Mute state is saved in localStorage, and muting suspends
- * the context outright — silencing the master gain would still render every node.
+ * Browsers only allow audible audio after a user gesture, so the context is
+ * prepared during the opening screen (created suspended, music buffers
+ * pre-rendering — OfflineAudioContext needs no gesture) and only resumed,
+ * with the music fading in, on the press that reveals the scene. Mute state
+ * is saved in localStorage, and muting suspends the context outright —
+ * silencing the master gain would still render every node.
  *
  * The synth functions take (context, output, time) so they can also be rendered offline.
  */
@@ -256,6 +259,8 @@ function createSound() {
     let height = 0;
     let lastDistanceStep = null;
     let suspendTimer = null;
+    let openingGate = true;               // Until the opening reveal: prepare, but make no sound
+    let ambienceStarted = false;
     const activeBells = [];
     const listeners = [];
 
@@ -269,10 +274,16 @@ function createSound() {
         suspendTimer = setTimeout(() => { if (muted) suspend(); }, 90);
     };
 
-    /** Creates (or resumes) the audio context; must first happen inside a user gesture */
-    const unlock = () => {
+    /**
+     * Creates the audio context and graph and starts pre-rendering the music
+     * buffers. Safe without a gesture: the context is born suspended (and the
+     * master stays at zero behind the opening gate), so nothing can sound
+     * until reveal() resumes it inside the revealing press.
+     * Returns a promise that settles when the buffers are ready.
+     */
+    const prepare = () => {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return null;
+        if (!AudioContextClass) return Promise.resolve();
         if (!ctx) {
             // 'balanced': a slightly bigger audio buffer than the default, so a busy moment on a phone
             // doesn't run out of time (crackles); still quick enough for the bells.
@@ -286,9 +297,9 @@ function createSound() {
             ]) {
                 try { ctx = new AudioContextClass(options); break; } catch { /* try plainer options */ }
             }
-            if (!ctx) return null;
+            if (!ctx) return Promise.resolve();
             master = ctx.createGain();
-            master.gain.value = muted ? 0 : VOLUME;
+            master.gain.value = 0;                         // Silent until the reveal fades it in
             master.connect(ctx.destination);
             const { seconds, curve } = SummerSynths.SHARED_REVERB;
             const reverb = SummerSynths.buildReverb(ctx, seconds, curve);
@@ -296,16 +307,43 @@ function createSound() {
             effects = SummerSynths.buildOutput(ctx, master, undefined, reverb);
             bells = SummerSynths.buildOutput(ctx, master, SummerSynths.BELL_DISTANCE, reverb);
 
-            // Background music: keeps scheduling a few seconds ahead
+            // Background music: buffers pre-render from here; scheduling starts at the reveal
             ambience = SummerAmbience.create(ctx, master, reverb);
             ambience.setHeight(height);
-            ambience.start(ctx.currentTime + 0.1);
-            setInterval(() => ambience.schedule(ctx.currentTime + 3), 500);
             lastDistanceStep = null;
             setHeight(height);
-            if (muted) scheduleSuspend();
         }
+        return ambience.ready;
+    };
+
+    /**
+     * The opening press: opens the gate, resumes the (already prepared)
+     * context and fades master + music in with the scene. Muted stays muted:
+     * the ambience still starts (on a suspended clock) so unmuting later
+     * finds it ready, but nothing sounds.
+     */
+    const reveal = (fadeSeconds = 0.9) => {
+        openingGate = false;
+        prepare();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        if (!ambienceStarted) {
+            ambienceStarted = true;
+            ambience.start(now + 0.05, Math.max(fadeSeconds * 2, 1.2));
+            setInterval(() => ambience.schedule(ctx.currentTime + 3), 500);
+        }
+        master.gain.cancelScheduledValues(now);
+        master.gain.setValueAtTime(master.gain.value, now);
+        master.gain.linearRampToValueAtTime(muted ? 0 : VOLUME, now + fadeSeconds);
         if (!muted && !document.hidden) resume();
+        else if (muted) scheduleSuspend();
+    };
+
+    /** Gesture unlock after the opening (and a safety net if reveal was skipped) */
+    const unlock = () => {
+        if (openingGate) { prepare(); return ctx; }        // No sound before the reveal
+        if (!ctx) reveal();
+        else if (!muted && !document.hidden) resume();
         return ctx;
     };
     for (const type of ['pointerdown', 'keydown', 'touchend']) {
@@ -317,7 +355,7 @@ function createSound() {
     document.addEventListener('visibilitychange', () => {
         if (!ctx) return;
         if (document.hidden) suspend();
-        else if (!muted) resume();
+        else if (!muted && !openingGate) resume();
     });
 
     /** Tells the audio how high the frog is: music and bells sound further away up high */
@@ -340,12 +378,12 @@ function createSound() {
     const setMuted = (value) => {
         muted = value;
         localStorage.setItem('muted', muted ? '1' : '0');
-        if (master) master.gain.setTargetAtTime(muted ? 0 : VOLUME, ctx.currentTime, 0.02);
+        if (master && !openingGate) master.gain.setTargetAtTime(muted ? 0 : VOLUME, ctx.currentTime, 0.02);
         if (ctx) {
             if (muted) scheduleSuspend();
             else {
                 clearTimeout(suspendTimer);
-                if (!document.hidden) resume();
+                if (!document.hidden && !openingGate) resume();
             }
         }
         listeners.forEach(listener => listener(muted));
@@ -367,6 +405,10 @@ function createSound() {
         combo: (comboCount) => play(SummerSynths.combo, () => bells, comboCount),
         jump: () => play(SummerSynths.jump, () => effects),
         setHeight,
+        prepare,                                          // Opening screen: render buffers, no sound yet
+        reveal,                                           // Opening press: resume + fade in
+        buffersReady: () => (ambience ? ambience.buffersReady() : 0),
+        masterGain: () => (master ? master.gain.value : 0),
         toggleMute: () => setMuted(!muted),
         isMuted: () => muted,
         onMuteChange: (listener) => listeners.push(listener),

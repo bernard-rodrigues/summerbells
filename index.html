@@ -11,7 +11,7 @@
     <link rel="shortcut icon" href="./assets/images/frog.png" type="image/x-icon">
     <title>Summer Bells</title>
 </head>
-<body>
+<body class="opening">
     <main>
         <div id="container">
             <!-- Background: sun, moon and stars (see sky.js) -->
@@ -22,7 +22,10 @@
             </div>
             <!-- Parallax scenery: mountains, hills, forest, lake, clouds (see landscape.js) -->
             <div id="landscape"></div>
-            <!-- Title screen: fades out as the frog climbs (see render() in script.js) -->
+            <!-- Opening, then title screen: on page load only the title and records
+                 show while everything loads; the first press reveals the scene and
+                 the music fades in (see the Opening section in script.js). After
+                 that the title fades out as the frog climbs, as it always did. -->
             <div id="title">
                 <h1 class="logo">
                     <span class="logo-bell" aria-hidden="true"></span>
@@ -78,6 +81,30 @@
                     </p>
                 </div>
             </div>
+            <!-- Records filled before first paint, so the opening card is born
+                 at its true size (script.js showRecords() keeps them current) -->
+            <script>
+                (() => {
+                    const height = Math.floor(parseFloat(localStorage.getItem('heightRecord')) || 0);
+                    const bells = parseInt(localStorage.getItem('bellsRecord')) || 0;
+                    const combo = parseInt(localStorage.getItem('comboRecord')) || 0;
+                    if (height > 0 || bells > 0) {
+                        document.querySelector('#height-record .record-value').textContent = height;
+                        document.querySelector('#bells-record .record-value').textContent = bells;
+                        document.querySelector('#combo-record .record-value').textContent = combo >= 2 ? '×' + combo : '–';
+                        document.getElementById('records').hidden = false;
+                    }
+                    try {
+                        const last = JSON.parse(localStorage.getItem('lastGame'));
+                        if (last && Number.isFinite(last.height)) {
+                            document.getElementById('last-height').textContent = last.height;
+                            document.getElementById('last-bells').textContent = last.bells;
+                            document.getElementById('last-combo').textContent = last.combo;
+                            document.getElementById('last-game').hidden = false;
+                        }
+                    } catch { /* no last game */ }
+                })();
+            </script>
             <button id="mute" class="chip" type="button" aria-label="Mute">
                 <svg class="icon-sound" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
@@ -138,6 +165,16 @@
                 <svg viewBox="0 0 24 24"><path d="M8.5 4.5L17 12l-8.5 7.5z" /></svg>
             </div>
         </div>
+        <!-- Opening status: a swinging little bell while assets and the music
+             buffers load, then the press-any-button prompt. It lives low on the
+             page — in the controls' band on portrait phones, where that band
+             would otherwise sit empty, and along the bottom of the frame on
+             desktop — never inside the title card. Purely visual (the press
+             anywhere reveals), and it leaves for good at the reveal. -->
+        <p id="opening-status" class="opening-status" role="status">
+            <span class="opening-bell" aria-hidden="true"></span>
+            <span id="opening-text">Loading…</span>
+        </p>
     </main>
     <script src="./sky.js"></script>
     <script src="./landscape.js"></script>
