@@ -124,6 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rescueBarFill = document.getElementById('rescue-bar-fill');
     const rescueAcceptButton = document.getElementById('rescue-accept');
     const rescueDeclineButton = document.getElementById('rescue-decline');
+    const bellCloud = document.getElementById('bell-cloud');
 
     // --- Sky (see sky.js) ---
     const sky = createSky(container);
@@ -180,43 +181,134 @@ document.addEventListener('DOMContentLoaded', () => {
     // =====================================================================
 
     /**
-     * Burst of glowing particles
+     * Sparks from a touched bell: a little firework pop reaching about two
+     * bell diameters out from the bell's centre, drawn on one screen-space
+     * canvas from a fixed pool of pre-allocated particles.
+     *
+     * Economy, on purpose (this runs on weak phones):
+     *   - no DOM element per particle, and no allocation per burst beyond a
+     *     colour string per particle;
+     *   - at most sparkPoolSize sparks alive, however fast bells are touched
+     *     (a full pool recycles its oldest slots round-robin);
+     *   - updateSparks() is called from render() but returns at once when
+     *     nothing is alive, so an idle frame costs one comparison;
+     *   - no shadowBlur: the glow is a second, larger, fainter circle, and
+     *     additive blending ('lighter') makes it shine on the dark sky.
+     * Sparks live in world coordinates, so they scroll with the camera like
+     * the bell they came from; by day their alpha is lower, so they do not
+     * wash out against the pale sky.
+     */
+    const comboHues = [45, 18, 338, 272, 205, 158, 92];   // Gold -> coral -> pink -> violet -> blue -> mint -> lime
+                                          // (the combo trail's palette; combo sparks borrow a hue from it)
+    const sparkCanvas = document.getElementById('sparks');
+    const sparkCtx = sparkCanvas.getContext('2d');
+    const sparkPoolSize = 120;            // Hard cap on live sparks
+    const sparkPool = Array.from({ length: sparkPoolSize }, () => ({
+        active: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0, size: 0, alpha: 0, color: '',
+    }));
+    let sparkAlive = 0;
+    let sparkCursor = 0;                  // Next pool slot to (re)use
+    let sparkLastDraw = null;             // Real time of the last spark frame (null: none drawn)
+    let sparkWidth = 0, sparkHeight = 0;  // Canvas size in logical px
+
+    /** Matches the canvas resolution to its size on screen (DPR capped at 2, like the stars) */
+    const resizeSparks = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        sparkWidth = sparkCanvas.clientWidth;
+        sparkHeight = sparkCanvas.clientHeight;
+        sparkCanvas.width = Math.round(sparkWidth * dpr);
+        sparkCanvas.height = Math.round(sparkHeight * dpr);
+        sparkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sparkLastDraw = null;             // The resize cleared the bitmap: redraw next frame
+    };
+    window.addEventListener('resize', resizeSparks);
+    resizeSparks();
+
+    /**
+     * Throws one burst from a touched bell's centre, spreading to roughly
+     * 6% of the screen height (about two bell diameters) before fading.
      * @param {number} x - % of width
      * @param {number} y - % of height (world)
-     * @param {object} options - count, spread (% of height), hue (random if null), duration (ms)
+     * @param {boolean} expiring - purple bell (purple sparks) or yellow (golden)
+     * @param {number|null} accentHue - combo trail hue mixed into a few sparks, or null
      */
-    const burst = (x, y, { count = 16, spread = 18, hue = null, duration = 700 } = {}) => {
-        const containerHeight = container.clientHeight;
-
+    const burstSparks = (x, y, expiring, accentHue = null) => {
+        const count = accentHue === null ? 16 : 18;   // A combo burst is a touch fuller
+        const daylight = lastDaylight < 0 ? 1 : clamp(lastDaylight, 0, 1);
+        const alpha = lerp(1, 0.55, daylight);         // Full glow at night, gentler by day
         for (let i = 0; i < count; i++) {
-            const particle = document.createElement('div');
-            particle.className = 'sparkle-particle';
-
-            const size = 3 + Math.random() * 5;
-            const color = `hsl(${hue ?? Math.random() * 360}, 100%, 70%)`;
-            Object.assign(particle.style, {
-                left: `${x}%`,
-                bottom: `${y}%`,
-                width: `${size}px`,
-                height: `${size}px`,
-                backgroundColor: color,
-                boxShadow: `0 0 ${size}px ${color}, 0 0 ${size * 2}px white`,
-            });
-            world.appendChild(particle);
-
-            // Random direction and distance
+            const spark = sparkPool[sparkCursor];
+            sparkCursor = (sparkCursor + 1) % sparkPoolSize;
+            if (!spark.active) sparkAlive++;
             const angle = Math.random() * Math.PI * 2;
-            const distance = (0.3 + Math.random() * 0.7) * spread / 100 * containerHeight;
-            const dx = Math.cos(angle) * distance;
-            const dy = -Math.sin(angle) * distance;
+            // % of height per second, before drag; sqrt bias puts most sparks
+            // in the outer shell of the pop instead of clustering at the centre
+            const speed = 11.5 + 8.5 * Math.sqrt(Math.random());
+            const accent = accentHue !== null && i % 4 === 3;
+            const hue = accent ? accentHue
+                : expiring ? randomBetween(262, 284) : randomBetween(38, 52);
+            const light = accent ? 72 : expiring ? randomBetween(68, 80) : randomBetween(62, 76);
+            spark.active = true;
+            spark.x = x;
+            spark.y = y;
+            // vx in % of width, vy in % of height: the heightPerWidth factor
+            // keeps the burst round on screen instead of stretched sideways
+            spark.vx = Math.cos(angle) * speed * heightPerWidth;
+            spark.vy = Math.sin(angle) * speed;
+            spark.age = 0;
+            spark.life = randomBetween(500, 750);
+            spark.size = randomBetween(1.5, 2.8);       // Logical px, core radius
+            spark.alpha = alpha;
+            spark.color = `hsl(${hue.toFixed(0)} 100% ${light.toFixed(0)}%)`;
+        }
+    };
 
-            particle.animate([
-                { transform: 'translate(-50%, 50%) scale(1)', opacity: 1 },
-                { transform: `translate(calc(-50% + ${dx}px), calc(50% + ${dy}px)) scale(0.3)`, opacity: 0 },
-            ], {
-                duration: duration * (0.6 + Math.random() * 0.4),
-                easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
-            }).onfinish = () => particle.remove();
+    /** Advances and draws the live sparks; costs one comparison when there are none */
+    const updateSparks = (now, cameraY) => {
+        if (sparkAlive === 0) return;
+        const dt = sparkLastDraw === null ? 16 : Math.min(now - sparkLastDraw, 50);
+        sparkLastDraw = now;
+        const seconds = dt / 1000;
+        const drag = Math.exp(-2.4 * seconds);        // Sparks rush out, then hang and fall
+        sparkCtx.clearRect(0, 0, sparkWidth, sparkHeight);
+        sparkCtx.globalCompositeOperation = 'lighter';
+        for (const spark of sparkPool) {
+            if (!spark.active) continue;
+            spark.age += dt;
+            if (spark.age >= spark.life) {
+                spark.active = false;
+                sparkAlive--;
+                continue;
+            }
+            spark.vx *= drag;
+            spark.vy = spark.vy * drag - 5 * seconds; // Light gravity (% of height per second^2)
+            spark.x += spark.vx * seconds;
+            spark.y += spark.vy * seconds;
+            const screenX = spark.x / 100 * sparkWidth;
+            const screenY = sparkHeight - (spark.y - cameraY) / 100 * sparkHeight;
+            if (screenX < -8 || screenX > sparkWidth + 8 || screenY < -8 || screenY > sparkHeight + 8) continue;
+            const fade = Math.pow(1 - spark.age / spark.life, 1.4);
+            sparkCtx.fillStyle = spark.color;
+            sparkCtx.globalAlpha = spark.alpha * fade * 0.28;   // Halo
+            sparkCtx.beginPath();
+            sparkCtx.arc(screenX, screenY, spark.size * 3.2, 0, Math.PI * 2);
+            sparkCtx.fill();
+            sparkCtx.globalAlpha = spark.alpha * fade;          // Core
+            sparkCtx.beginPath();
+            sparkCtx.arc(screenX, screenY, spark.size, 0, Math.PI * 2);
+            sparkCtx.fill();
+            sparkCtx.fillStyle = '#fff8e0';                     // White-hot centre
+            sparkCtx.globalAlpha = spark.alpha * fade * 0.85;
+            sparkCtx.beginPath();
+            sparkCtx.arc(screenX, screenY, spark.size * 0.45, 0, Math.PI * 2);
+            sparkCtx.fill();
+        }
+        sparkCtx.globalAlpha = 1;
+        sparkCtx.globalCompositeOperation = 'source-over';
+        if (sparkAlive === 0) {
+            // Last spark died: leave a clean canvas and go back to costing nothing
+            sparkCtx.clearRect(0, 0, sparkWidth, sparkHeight);
+            sparkLastDraw = null;
         }
     };
 
@@ -372,8 +464,6 @@ document.addEventListener('DOMContentLoaded', () => {
     /** Bell runs out of time and dissolves */
     const dissolveBell = (bell) => {
         removeBell(bell);
-        const center = bellCenter(bell);
-        burst(center.x, center.y, { count: 8, spread: 6, hue: 270, duration: 500 });
         bell.el.animate([
             { scale: 1, opacity: 1 },
             { scale: 1.8, opacity: 0 },
@@ -505,7 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
         flyingBells.forEach(dissolveBell);                 // Any extra (not expected) just dissolves
     };
 
-    /** New bell at `spot`, revealed by a beam of light from `origin` and a small sparkle when it lights up */
+    /** New bell at `spot`, revealed by a beam of light from `origin` when it lights up */
     const spawnBell = (origin, spot, group, motion = null) => {
         const bell = createBell(spot.x, spot.y, group, bellLightDelay);
         if (motion) {
@@ -516,10 +606,6 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             drawBeam(origin, bellCenter(bell));
         }
-        setTimeout(() => {
-            const center = bellCenter(bell);
-            if (bells.includes(bell)) burst(center.x, center.y, { count: 6, spread: 4, hue: 50, duration: 400 });
-        }, bellLightDelay);
         return bell;
     };
 
@@ -543,9 +629,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const center = bellCenter(bell);
         drawBeam(from, center, bellFlightTime / beamTravel);                  // Trail arrives with the bell
-        setTimeout(() => {
-            if (bells.includes(bell)) burst(center.x, center.y, { count: 8, spread: 5, hue: 50, duration: 400 });
-        }, bellFlightTime);
         return bell;
     };
 
@@ -566,17 +649,16 @@ document.addEventListener('DOMContentLoaded', () => {
         moveBell(bell, now);
         drawCurvedBeam(null, () => ({ x: bell.visualX, y: bell.visualY + bellSize / 2 }),
             { travel: bellFlightTime, fade: 200, follow: true });
-        setTimeout(() => {
-            const center = bellCenter(bell);
-            if (bells.includes(bell)) burst(center.x, center.y, { count: 8, spread: 5, hue: 50, duration: 400 });
-        }, bellFlightTime);
         return bell;
     };
 
     /**
      * Combo: a bell touched while the rabbit is still going up from the previous bell's boost
      * (before it starts losing height) continues the combo; any other bell starts a new one (1).
-     * The counter shows from 2 on, at the top center, and fades when the rabbit starts to fall.
+     * The counter shows from 2 on, at the top center, and stays through the apex and the
+     * whole fall: it only goes away when a bell touched falling breaks the combo (here)
+     * or the game ends (resetGame). Flying above every bell mid-combo is exactly when the
+     * player needs to know the combo is still alive — and where to fall (see the cloud).
      */
     const comboDisplay = document.getElementById('combo');
     const comboCount = document.getElementById('combo-count');
@@ -600,6 +682,52 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    /**
+     * The speech cloud with a bell in it, low on the screen: it appears only in one
+     * specific situation — a combo is running (x2 or more) and the frog has flown
+     * above every bell, so none is on screen. Then the cloud lines up horizontally
+     * with the highest bell below, tail pointing down at it, so the player knows
+     * where to fall to keep the combo; the little bell inside turns purple when
+     * that highest bell is an expiring one. It goes away the moment any bell is
+     * back on screen, the combo breaks, or a rescue offer opens (the card owns
+     * the bottom of the screen then, and a fatal fall has broken the combo anyway).
+     *
+     * Which bells count: a bell still flying to its spot after a rescue is not
+     * "the highest bell" yet — its destination is set but it is not there, and
+     * pointing at the destination would lie about where it is. A bell whose beam
+     * is still travelling (activeAt in the future) already sits at its destination,
+     * so it counts as the highest bell even before it lights up; but it does not
+     * count as visible until it lights up, because until then nothing is drawn
+     * there. A flying bell on screen does count as visible: the player can see it.
+     */
+    let bellCloudKey = null;              // Last cloud state drawn, so render() only writes on change
+    const updateBellCloud = (cameraY) => {
+        let highest = null;
+        let anyVisible = false;
+        for (const bell of bells) {
+            // Screen position of the bell's bottom, in % of the container height
+            const screenBottom = (bell.flight ? bell.visualY : bell.y) - cameraY;
+            const onScreen = screenBottom < 100 && screenBottom + bellSize > 0;
+            if (onScreen && (bell.flight || simulationTime >= bell.activeAt)) anyVisible = true;
+            if (!bell.flight && (!highest || bell.y > highest.y)) highest = bell;
+        }
+        // The cloud is for bells below the screen: if the highest is not below it,
+        // either one is visible or they are all above, and neither is its situation
+        const show = state.combo >= 2 && state.isJumping && !rescueOffer && !anyVisible
+            && highest !== null && highest.y - cameraY + bellSize <= 0;
+        const key = show ? `${highest.x.toFixed(2)} ${highest.expiring}` : '';
+        if (key === bellCloudKey) return;
+        bellCloudKey = key;
+        bellCloud.classList.toggle('visible', show);
+        if (!show) return;
+        // Keep the whole cloud inside the frame near the walls; the tail slides
+        // sideways instead, so it still points at the bell's exact x
+        const center = clamp(highest.x, 9, 91);
+        bellCloud.style.left = `${center}%`;
+        bellCloud.style.setProperty('--tail-offset', `${(highest.x - center).toFixed(2)}cqw`);
+        bellCloud.classList.toggle('expiring', highest.expiring);
+    };
+
     /** The rabbit touched a bell: score, split it, update the other bells and boost the rabbit */
     const activateBell = (bell) => {
         state.bellsPoints += 1;
@@ -615,7 +743,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (state.combo >= 2) sound.combo(state.combo);
 
         const center = bellCenter(bell);
-        burst(center.x, center.y, { count: 20, spread: 20 });
+        // A contained firework from the touched bell (golden, or purple for an
+        // expiring/rescue bell; a combo mixes in a hue from the trail palette)
+        burstSparks(center.x, center.y, bell.expiring,
+            state.combo >= 2 ? comboHues[(state.combo - 2) % comboHues.length] : null);
         bell.el.remove();
         removeBell(bell);
 
@@ -677,7 +808,6 @@ document.addEventListener('DOMContentLoaded', () => {
     //   - fall: pale "wind" echoes in free fall (stronger the faster it falls).
     const trailTime = 380;                // ms after a boost during which golden echoes are left
     const trailInterval = 35;             // ms between echoes
-    const comboHues = [45, 18, 338, 272, 205, 158, 92];   // Gold -> coral -> pink -> violet -> blue -> mint -> lime
     let lastEchoAt = 0;
     let comboEchoCount = 0;
 
@@ -762,7 +892,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const hideCombo = () => comboDisplay.classList.remove('visible');
+    const hideCombo = () => {
+        comboDisplay.classList.remove('visible');
+        bellCloud.classList.remove('visible');            // No combo, no cloud pointing at the next bell
+        bellCloudKey = '';
+    };
 
     // =====================================================================
     // Rescue offer: falling with no bell in reach, the frog may trade bells
@@ -793,8 +927,6 @@ document.addEventListener('DOMContentLoaded', () => {
         // for this fall, and the falling frog is guaranteed to land on it.
         const bell = createBell(state.x, Math.max(0, state.y - rescueBellDrop), ++nextGroup);
         markExpiring(bell);
-        const center = bellCenter(bell);
-        burst(center.x, center.y, { count: 14, spread: 10, hue: 270, duration: 600 });
     };
 
     const declineRescue = () => {
@@ -972,7 +1104,8 @@ document.addEventListener('DOMContentLoaded', () => {
         updateCurvedBeams(now);
 
         const face = rabbitFace(simulationTime);
-        if (state.combo >= 2 && state.jumpVelocity - gravity * state.jumpElapsed <= 0) hideCombo();   // Combo over
+        updateBellCloud(cameraY);                         // Combo counter stays up; the cloud points down if needed
+        updateSparks(now, cameraY);                       // No-op unless a bell was just touched
         if (rabbitEl.dataset.face !== face) rabbitEl.dataset.face = face;
         leaveTrail(now, face);
         rabbitEl.style.left = `${state.x}%`;

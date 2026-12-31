@@ -38,8 +38,14 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
 - A bell touched while the frog is **still going up** from the previous bell's boost (before it
   starts losing height) continues the combo; any other bell (touched while falling, or the first
   one after a hop from the ground) starts a new one at 1 (`countCombo()`).
-- From ×2 on, the combo shows at the top center and pops on each new bell; it fades as soon as
-  the frog starts to fall. Expiring bells only catch a falling frog, so they always break it.
+- From ×2 on, the combo shows at the top center and pops on each new bell; it stays through
+  the apex and the whole fall, and only goes away when a bell touched falling breaks the
+  combo (or the game ends). Expiring bells only catch a falling frog, so they always break it.
+- A long combo can launch the frog **above every bell**, with none left on screen. While
+  that lasts, a little speech cloud with a bell in it sits low on the screen, lined up with
+  the highest bell below (purple inside if that bell is expiring), tail pointing down at it,
+  so the player knows where to fall to keep the combo (`updateBellCloud()`). It disappears
+  as soon as any bell is back on screen.
 - **A combo launches higher**: +12% launch speed per combo bell beyond the first, capped at
   1.5× (×1 = 1, ×2 = 1.12, ×5 = 1.48, ×6 and beyond = 1.5; `comboBoostFactor()`). The new
   easy/risky bells are placed for that launch (their heights scale with speed², like the height
@@ -50,6 +56,13 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
 - Each combo bell also plays a discreet extra note, one pentatonic step higher per combo bell
   (`sound.combo()` in `sound.js`), on top of the bell's own note.
 - The best combo of the game is saved as a record (`comboRecord` in `localStorage`).
+- Touching a bell throws a little firework pop of **sparks**, spreading about two bell
+  diameters out — golden, purple for an expiring (or rescue) bell, with a hue from the
+  trail palette mixed in during a combo. They are drawn on one canvas from a fixed pool
+  of 120 pre-allocated particles (16–18 per touch, ~0.6s of life, additive glow, no
+  shadow blur), and the draw step is a no-op while none
+  are alive, so they cost nothing between bells (`burstSparks()` / `updateSparks()`).
+  Sparks only happen on a touch, never when a bell pops in.
 
 ## Rescue Offer
 - Falling with **no bell in reach** (`canReachABell()` is false) in a game in progress, if the
@@ -72,7 +85,7 @@ ground, pressing a direction hops that way (holding it keeps hopping); in the ai
   is touched, a later fatal fall can be offered again, at the next price.
 - The frog, the bells' swing and their activation all run on a **game clock** (`simulationTime`,
   advanced only by simulated time), so slow motion slows them together; only decoration
-  (beams, sparkles, pop-ins) runs on real time, and the offer's countdown is real time.
+  (beams, sparks, pop-ins) runs on real time, and the offer's countdown is real time.
 
 ## Moving Bells (high up)
 - From **15000**, new bells swing sideways, smoothly (slowing down at the edges, like a pendulum).
