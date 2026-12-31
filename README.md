@@ -222,3 +222,5 @@ As the frog climbs:
 - Horizontal speed is defined in % of container height per millisecond, so movement feels the
   same on any screen shape and refresh rate (60 Hz, 120 Hz...).
 - Scrolling, zoom, text selection and the long-press menu are disabled inside the game.
+
+<!-- Pages deploy trigger: 2026-12-30 -->
