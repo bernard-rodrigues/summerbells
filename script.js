@@ -1261,20 +1261,22 @@ document.addEventListener('DOMContentLoaded', () => {
     // =====================================================================
     // Opening screen (once per page load)
     //
-    // Only the title, tagline and records show, in their usual places, while
-    // fonts, sprites, scenery and the music buffers load behind them (the
-    // audio context is prepared suspended; OfflineAudioContext needs no
-    // gesture). Last Game, the control hints and Share wait hidden. The
-    // loading bell and the prompt live low on the page, outside the card —
-    // in the controls' band on portrait phones, along the frame's bottom
-    // on desktop — so that band never sits empty. When everything is ready
-    // the loading line becomes "Press any button"; that press is consumed
-    // by the opening (never a jump) and reveals frog and scenery in a long
-    // fade, title standing still, music fading in already rendered, the
-    // prompt bowing out as the controls fade in. The title card grows
-    // smoothly when Last Game/hints/Share return, anchored so the growth
-    // goes downwards and the logo never moves. After the reveal the game is
-    // exactly as it always was, and the opening never returns.
+    // A full screen of its own, no game frame and no controls band: only
+    // the title, tagline and records composed on the cream, prompt low on
+    // the screen, while fonts, sprites, scenery and the music buffers load
+    // behind them (the audio context is prepared suspended;
+    // OfflineAudioContext needs no gesture). Last Game, the control hints
+    // and Share wait hidden. The frame is born at its final layout size and
+    // scaled up by transform to cover the screen (see measureOpening), so
+    // nothing rebuilds; the title is counter-scaled to compose on the full
+    // screen. When everything is ready the loading line becomes "Press any
+    // button"; that press is consumed by the opening (never a jump) and the
+    // frame forms — scale settling to 1, furniture fading in, controls
+    // rising — as frog and scenery fade in and the already-rendered music
+    // fades in with them, the title riding the frame in one continuous
+    // motion. The title card grows smoothly when Last Game/hints/Share
+    // return, anchored so the growth goes downwards. After the reveal the
+    // game is exactly as it always was, and the opening never returns.
     // =====================================================================
 
     const openingRevealMs = 900;          // Scene fade (and master volume fade)
@@ -1296,21 +1298,51 @@ document.addEventListener('DOMContentLoaded', () => {
         titleCard.style.height = '';
         titleCard.style.overflow = '';
         const from = titleCard.getBoundingClientRect();
+        // While the frame is still settling from its opening cover scale, the
+        // card's rect is its layout box times that scale: divide it back out,
+        // so the explicit sizes below are layout sizes and the growth rides
+        // the frame's own motion instead of fighting it
+        const visualScale = titleCard.offsetWidth > 0 ? from.width / titleCard.offsetWidth : 1;
         change();
         const to = titleCard.getBoundingClientRect();
         if (reducedMotion || (Math.abs(to.width - from.width) < 1 && Math.abs(to.height - from.height) < 1)) return;
-        titleCard.style.width = `${from.width}px`;
-        titleCard.style.height = `${from.height}px`;
+        titleCard.style.width = `${from.width / visualScale}px`;
+        titleCard.style.height = `${from.height / visualScale}px`;
         titleCard.style.overflow = 'hidden';
         void titleCard.offsetWidth;                        // Commit the starting box
         titleCard.style.transition = `width ${duration}ms cubic-bezier(0.22, 1, 0.36, 1), height ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-        titleCard.style.width = `${to.width}px`;
-        titleCard.style.height = `${to.height}px`;
+        titleCard.style.width = `${to.width / visualScale}px`;
+        titleCard.style.height = `${to.height / visualScale}px`;
         cardAnimationTimer = setTimeout(() => {
-            titleCard.style.transition = '';
+            // Release the explicit size gently: the FLIP target was measured
+            // through the frame/title scales (and offsetWidth rounds), so the
+            // explicit box can sit a fraction of a pixel off the natural one,
+            // and dropping it in one frame reads as a blink at the very end
+            // of the reveal. Glide the last fraction, then let go.
+            const held = titleCard.getBoundingClientRect();
+            titleCard.style.transition = 'none';
             titleCard.style.width = '';
             titleCard.style.height = '';
-            titleCard.style.overflow = '';
+            const natural = titleCard.getBoundingClientRect();
+            const scaleNow = natural.width > 0 ? held.width / Math.max(titleCard.offsetWidth, 1) : 1;
+            if (Math.abs(natural.width - held.width) < 0.05
+                && Math.abs(natural.height - held.height) < 0.05) {
+                titleCard.style.transition = '';
+                titleCard.style.overflow = '';
+                return;
+            }
+            titleCard.style.width = `${held.width / scaleNow}px`;
+            titleCard.style.height = `${held.height / scaleNow}px`;
+            void titleCard.offsetWidth;
+            titleCard.style.transition = 'width 180ms ease-out, height 180ms ease-out';
+            titleCard.style.width = `${natural.width / scaleNow}px`;
+            titleCard.style.height = `${natural.height / scaleNow}px`;
+            cardAnimationTimer = setTimeout(() => {
+                titleCard.style.transition = '';
+                titleCard.style.width = '';
+                titleCard.style.height = '';
+                titleCard.style.overflow = '';
+            }, 230);
         }, duration + 50);
     };
 
@@ -1357,7 +1389,7 @@ document.addEventListener('DOMContentLoaded', () => {
         openingText.textContent = coarse ? 'Tap to start' : 'Press any button';
     };
 
-    /** The revealing press: scene and frog fade in, music with them, card grows back */
+    /** The revealing press: the frame forms, scene and frog fade in, music with them, card grows back */
     const revealOpening = () => {
         if (openingPhase !== 'ready') return;
         openingPhase = 'revealing';
@@ -1383,31 +1415,80 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
         };
+        // Cleanup waits for EVERY transition, controls included (theirs run
+        // 0.12s late, so they land at reveal+1020ms): removing 'revealing'
+        // early cancels them mid-flight and snaps opacity/transform to the
+        // base values — a blink right as the frame settles. The title gets
+        // a tiny FLIP too: its opening anchor was measured before the fonts
+        // landed, so the stylesheet's resting place can sit ~1px off, and
+        // handing over in one frame jumps the whole title block.
         setTimeout(() => {
+            const logoBefore = title.querySelector('.logo').getBoundingClientRect();
             document.body.classList.remove('revealing', 'card-returned');
-            title.style.top = '';                          // Back to the stylesheet's anchor:
-            title.style.transform = '';                    // same place, now the card is final
+            title.style.top = '';                          // Back to the stylesheet's anchor
+            title.style.transform = '';
+            for (const name of ['--opening-scale', '--opening-frame-top',
+                '--opening-title-counter', '--opening-title-shift']) {
+                document.body.style.removeProperty(name);
+            }
             openingPhase = 'done';
-        }, reducedMotion ? 50 : openingRevealMs + 100);
+            if (!reducedMotion) {
+                const logoAfter = title.querySelector('.logo').getBoundingClientRect();
+                const dx = logoBefore.x - logoAfter.x;
+                const dy = logoBefore.y - logoAfter.y;
+                if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+                    const base = getComputedStyle(title).transform;
+                    const m = new DOMMatrixReadOnly(base === 'none' ? undefined : base);
+                    title.animate([
+                        { transform: `matrix(${m.a}, ${m.b}, ${m.c}, ${m.d}, ${m.e + dx}, ${m.f + dy})` },
+                        { transform: base },
+                    ], { duration: 220, easing: 'ease-out' });
+                }
+            }
+        }, reducedMotion ? 50 : openingRevealMs + 320);
     };
 
     /**
-     * Anchors the title block by the logo's final resting place, so the card
-     * growing underneath never moves the logo; then starts loading.
-     * The final place is measured with the full card (opening class briefly
-     * off, same frame, nothing paints in between).
+     * Measures the final frame and derives the opening's full-screen pose:
+     * the cover scale that stretches the frame over the whole viewport, and
+     * the title's counter-scale/shift so it composes on that full screen
+     * (a touch larger than final, upper area, never wider than the screen).
+     * Measured with the opening class briefly off (same frame, nothing
+     * paints in between); the results land in CSS variables the stylesheet
+     * animates back to nothing at the reveal.
      */
-    const setupOpening = () => {
+    const measureOpening = () => {
         document.body.classList.add('measuring');
-        document.body.classList.remove('opening');
-        const containerRect = container.getBoundingClientRect();
-        const logoRect = title.querySelector('.logo').getBoundingClientRect();
-        const anchorPercent = (logoRect.top - containerRect.top) / containerRect.height * 100;
+        document.body.classList.remove('opening', 'revealing');
+        const frame = container.getBoundingClientRect();
+        const logo = title.querySelector('.logo').getBoundingClientRect();
+        const titleBox = title.getBoundingClientRect();
+        const anchorPercent = (logo.top - frame.top) / frame.height * 100;
+        const scale = Math.max(window.innerWidth / frame.width, window.innerHeight / frame.height) * 1.02;
+        // Title at opening: up to ~18% larger than final, capped by screen
+        // width and by leaving the lower screen to the prompt
+        const titleScale = Math.max(0.8, Math.min(
+            1.18,
+            window.innerWidth * 0.92 / titleBox.width,
+            window.innerHeight * 0.56 / Math.max(titleBox.height, 1),
+        ));
+        const desiredLogoTop = Math.min(window.innerHeight * 0.17, Math.max(56, window.innerHeight * 0.12));
+        // The scaled frame's top sits at the screen top, so the logo would
+        // land at (logo offset in frame) * scale; shift is in layout px,
+        // which the frame scale then multiplies
+        const shift = (desiredLogoTop - (logo.top - frame.top) * scale) / scale;
+        document.body.style.setProperty('--opening-scale', scale.toFixed(4));
+        document.body.style.setProperty('--opening-frame-top', `${frame.top}px`);
+        document.body.style.setProperty('--opening-title-counter', (titleScale / scale).toFixed(4));
+        document.body.style.setProperty('--opening-title-shift', `${shift.toFixed(1)}px`);
+        title.style.top = `${anchorPercent}%`;
         document.body.classList.add('opening');
         void document.body.offsetWidth;                    // Settle invisible before transitions return
         document.body.classList.remove('measuring');
-        title.style.top = `${anchorPercent}%`;
-        title.style.transform = 'translateX(-50%)';
+    };
+
+    const setupOpening = () => {
+        measureOpening();
         openingLoad().then(openingReady);
     };
 
@@ -1430,7 +1511,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (openingPhase === 'ready' && !event.repeat) revealOpening();
     }, { capture: true });
 
-    // A resize mid-growth: drop the explicit card size, let layout settle
+    // A resize during the opening re-derives the full-screen pose for the
+    // new viewport; mid-reveal it settles the frame at once (the timers in
+    // revealOpening still finish the phase). Either way the explicit card
+    // size is dropped and layout settles clean.
     window.addEventListener('resize', () => {
         if (openingPhase === 'done') return;
         clearTimeout(cardAnimationTimer);
@@ -1438,6 +1522,13 @@ document.addEventListener('DOMContentLoaded', () => {
         titleCard.style.width = '';
         titleCard.style.height = '';
         titleCard.style.overflow = '';
+        if (openingPhase === 'loading' || openingPhase === 'ready') {
+            measureOpening();
+        } else if (openingPhase === 'revealing') {
+            document.body.classList.add('measuring');
+            void document.body.offsetWidth;
+            document.body.classList.remove('measuring');
+        }
     });
 
     // =====================================================================

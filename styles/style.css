@@ -281,20 +281,55 @@ main{
         0 0 calc(1.6 * var(--u)) rgb(255 250 235 / 0.9);
 }
 
-/* Opening (page load only, see script.js): just the title, tagline and records,
-   in their usual places, while fonts, sprites, scenery and the music buffers
-   load behind them. The scene, frog, HUD and controls wait invisible, then the
-   first press fades them in over ~900ms with the title standing still. The
-   loading bell and the prompt sit low on the page (see .opening-status), in
-   the controls' band on portrait phones. The card grows smoothly (script.js
-   animates its size) when, at the reveal, Last Game / hints / Share come back. */
+/* Opening (page load only, see script.js): a full screen of its own — no game
+   frame, no controls band, no cut-out. Just the title, tagline and records
+   composed on the cream, prompt low on the screen, while fonts, sprites,
+   scenery and the music buffers load behind them. The frame only exists from
+   the revealing press on: the container is born at its final layout size (so
+   the scenery, sky canvas and physics never rebuild) and is scaled up with a
+   transform to cover the whole screen, frame and shadow hidden; at the press
+   it settles back to scale 1 over ~900ms as the scene fades in and the
+   controls rise into place. Scaling, not resizing: no layout thrash, and the
+   title rides the frame continuously (counter-scaled while opening, so it
+   composes on the full screen instead of ballooning with the frame). The card
+   grows smoothly (script.js animates its size) when, at the reveal, Last
+   Game / hints / Share come back. */
 body.opening #sky, body.opening #landscape, body.opening #world, body.opening #score,
 body.opening #mute, body.opening #combo, body.opening #bell-clouds, body.opening #sparks,
-body.opening #controls,
 body.revealing #sky, body.revealing #landscape, body.revealing #world, body.revealing #score,
-body.revealing #mute, body.revealing #combo, body.revealing #bell-clouds, body.revealing #sparks,
-body.revealing #controls{
+body.revealing #mute, body.revealing #combo, body.revealing #bell-clouds, body.revealing #sparks{
     transition: opacity 0.9s ease;
+}
+
+/* The frame forming: container scale, title counter-scale, frame furniture
+   (outline, shadow, corners, the portrait band) and the controls rising */
+body.revealing #container{
+    transition:
+        transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+        outline-color 0.9s ease,
+        box-shadow 0.9s ease,
+        border-radius 0.9s ease,
+        border-bottom-color 0.9s ease;
+}
+
+body.revealing #title{
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.revealing #controls{
+    transition: opacity 0.9s ease 0.12s, transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
+}
+
+@media (prefers-reduced-motion: reduce){
+    body.opening #sky, body.opening #landscape, body.opening #world, body.opening #score,
+    body.opening #mute, body.opening #combo, body.opening #bell-clouds, body.opening #sparks,
+    body.revealing #sky, body.revealing #landscape, body.revealing #world, body.revealing #score,
+    body.revealing #mute, body.revealing #combo, body.revealing #bell-clouds, body.revealing #sparks,
+    body.revealing #container, body.revealing #title, body.revealing #controls,
+    #container::before{
+        transition-duration: 0.01s !important;
+        transition-delay: 0s !important;
+    }
 }
 
 /* Measuring the title anchor (script.js setupOpening) must not fade anything */
@@ -313,6 +348,46 @@ body.opening #sparks,
 body.opening #controls{
     opacity: 0;
     pointer-events: none;
+}
+
+/* Full screen, no cut-out: the final-size frame scaled to cover the viewport
+   (script.js measures the exact scale and the frame's layout top; the
+   defaults only cover the instant before it runs), its furniture hidden so
+   nothing reads as a frame yet. The cream layer below fills the screen. */
+body.opening #container{
+    transform: translateY(calc(-1 * var(--opening-frame-top, 0px))) scale(var(--opening-scale, 2.6));
+    transform-origin: 50% 0;
+    border-radius: 0;
+    outline-color: transparent;
+    box-shadow: none;
+    border-bottom-color: transparent;
+}
+
+body.revealing #container{
+    transform: translateY(0) scale(1);
+    transform-origin: 50% 0;
+}
+
+/* The controls wait below their place and rise as the frame forms. The
+   children too: in landscape #controls is display:contents, whose opacity
+   and transform paint nothing, so the arrows would leak onto the opening. */
+body.opening #controls,
+body.opening .control{
+    transform: translateY(30px);
+}
+
+body.opening .control{
+    opacity: 0;
+}
+
+body.revealing #controls,
+body.revealing .control{
+    transform: translateY(0);
+}
+
+body.revealing .control{
+    opacity: 1;
+    transition: opacity 0.9s ease 0.12s, transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
 }
 
 /* What waits behind the title during the opening: the warm page, inside the
@@ -346,26 +421,32 @@ body.revealing:not(.card-returned) .share{
     display: none;
 }
 
-/* Anchor the title block by the logo's final resting place from the first
-   paint (script.js measures it exactly and inlines it); the card growing
-   underneath then never moves the logo */
-body.opening #title,
-body.revealing #title{
+/* Anchor the title block by the logo's final resting place (script.js
+   measures it exactly and inlines the top). While opening, the title is
+   counter-scaled against the frame's cover scale and shifted so it composes
+   on the full screen at a chosen size and height; at the press both ease
+   back to nothing as the frame forms, so the title rides the frame in one
+   continuous motion, and the card growing underneath only grows downwards. */
+body.opening #title{
     top: 12.8%;
-    transform: translateX(-50%);
+    transform: translateX(-50%) translateY(var(--opening-title-shift, 0px)) scale(var(--opening-title-counter, 0.42));
+    transform-origin: 50% 0;
 }
 
-/* The loading bell and the prompt live low on the page, outside the title
-   card: along the bottom of the frame on desktop, and centered in the
-   controls' band on portrait phones (that band would otherwise sit empty
-   while the arrows wait invisible). Purely visual — the press anywhere on
-   the page reveals, so it never takes the touch itself. */
+body.revealing #title{
+    top: 12.8%;
+    transform: translateX(-50%) translateY(0) scale(1);
+    transform-origin: 50% 0;
+}
+
+/* The loading bell and the prompt live low on the full opening screen,
+   outside the title card, the same on every device. Purely visual — the
+   press anywhere reveals, so it never takes the touch itself. */
 .opening-status{
     display: none;                            /* Only while body.opening / body.revealing */
     position: fixed;
     left: 50%;
-    /* Just inside the frame's bottom edge (the frame is the centered 3:4 box) */
-    bottom: calc((100dvh - min(calc(100vw - 4vh), calc((100dvh - 6vh) * 0.75)) * 4 / 3) / 2 + clamp(18px, 4vh, 40px));
+    bottom: calc(max(26px, env(safe-area-inset-bottom) + 20px));
     transform: translateX(-50%);
     z-index: 10;
     align-items: center;
@@ -377,7 +458,7 @@ body.revealing #title{
     background: rgb(255 248 234 / 0.82);
     border: 3px solid rgb(255 255 255 / 0.8);
     box-shadow: 0 6px 0 rgb(214 150 90 / 0.45), 0 10px 22px rgb(150 80 30 / 0.2);
-    font-size: clamp(19px, 2.6vh, 24px);
+    font-size: clamp(19px, 2.6dvh, 24px);
     font-weight: 600;
     color: var(--bark);
     white-space: nowrap;
@@ -387,38 +468,6 @@ body.revealing #title{
 body.opening .opening-status,
 body.revealing .opening-status{
     display: flex;
-}
-
-/* Portrait phones: centered in the controls' band under the game (the band
-   spans from just below the frame to the bottom padding) */
-@media (hover: none) and (pointer: coarse) and (orientation: portrait){
-    .opening-status{
-        top: calc(env(safe-area-inset-top)
-            + min(100vw, calc((100dvh - env(safe-area-inset-top) - 160px) * 0.75)) * 4 / 3
-            + 7px + 14px);                    /* Frame band + the gap under it */
-        /* The controls cap at 260px tall; any slack stays under them, so the
-           status centers on the buttons themselves, not on the whole slack */
-        bottom: calc(max(14px, env(safe-area-inset-bottom)) + max(0px,
-            100dvh - env(safe-area-inset-top)
-            - min(100vw, calc((100dvh - env(safe-area-inset-top) - 160px) * 0.75)) * 4 / 3
-            - 7px - 14px - max(14px, env(safe-area-inset-bottom)) - 260px));
-        left: 0;
-        right: 0;
-        transform: none;
-        padding: 0;
-        border: none;
-        background: none;
-        box-shadow: none;
-        font-size: clamp(20px, 2.8dvh, 26px);
-    }
-}
-
-/* Lying down, the controls flank the game; the prompt keeps the bottom of
-   the frame, like desktop */
-@media (hover: none) and (pointer: coarse) and (orientation: landscape){
-    .opening-status{
-        bottom: clamp(14px, 4dvh, 32px);
-    }
 }
 
 /* The loading bell swings like the game bells; it stills once we are ready */
@@ -468,7 +517,7 @@ body.revealing .opening-status{
 }
 
 /* During the opening the records are the card's last row (the prompt lives
-   down in the controls' band), so no trailing margin under them */
+   low on the full screen), so no trailing margin under them */
 body.opening .records,
 body.revealing:not(.card-returned) .records{
     margin-bottom: 0;
