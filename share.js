@@ -43,7 +43,6 @@ function createShare(sky) {
         const c = document.createElement('canvas');
         c.width = c.height = size;
         const g = c.getContext('2d');
-        g.imageSmoothingEnabled = false;
         g.drawImage(image, 0, 0, size, size);
         g.globalCompositeOperation = 'source-in';
         const gold = g.createLinearGradient(0, 0, 0, size);
@@ -61,7 +60,7 @@ function createShare(sky) {
             document.fonts.load('600 40px Fredoka'),
         ]).catch(() => {});
         const [frog, bell] = await Promise.all([
-            loadImage('./assets/images/frog-boost.png'),
+            loadImage(createFrog(document.createElement('div')).poseImageUrl('boost')),
             loadImage('./assets/images/bell.png'),
         ]);
 
@@ -104,9 +103,7 @@ function createShare(sky) {
         g.globalAlpha = 1;
         g.shadowBlur = 0;
         g.shadowColor = 'transparent';
-        g.imageSmoothingEnabled = false;
         g.drawImage(frog, frogX, frogY, size, size);
-        g.imageSmoothingEnabled = true;
 
         // Records on a cream card
         const cardX = 90, cardY = 900, cardW = W - 180, cardH = 420;
