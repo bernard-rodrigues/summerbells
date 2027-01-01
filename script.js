@@ -1669,6 +1669,28 @@ document.addEventListener('DOMContentLoaded', () => {
     // Long-press on mobile would otherwise open the context menu
     document.addEventListener('contextmenu', (event) => event.preventDefault());
 
+    // No browser zoom gestures: this is a fixed-screen game, and on iPhone a
+    // fast double tap on the bottom controls made Safari double-tap-zoom and
+    // stay zoomed. touch-action: none (style.css) is the first layer; these
+    // handlers are the second, because iOS Safari ignores
+    // maximum-scale/user-scalable. Game input rides on pointer events, which
+    // fire before the touch events, so cancelling the touch defaults neither
+    // delays nor eats a hop. Real buttons (mute/share/rescue) are exempt from
+    // the touch cancelling so their click always lands; touch-action: none
+    // and the dblclick/gesture guards still cover them.
+    const isButtonTarget = (event) =>
+        event.target instanceof Element && event.target.closest('button') !== null;
+    for (const type of ['touchstart', 'touchmove', 'touchend']) {
+        document.addEventListener(type, (event) => {
+            if (!isButtonTarget(event)) event.preventDefault();
+        }, { passive: false });
+    }
+    document.addEventListener('dblclick', (event) => event.preventDefault());
+    // Safari's proprietary pinch events
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+        document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+    }
+
     // Keep width/height conversions right when the screen rotates or the window is resized
     window.addEventListener('resize', updateProportions);
 
