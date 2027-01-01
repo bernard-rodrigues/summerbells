@@ -222,10 +222,30 @@ As the frog climbs:
   (HTTPS only); computers download the picture. The button only works with the frog on the ground.
   The link to the game goes in the message and on the picture: it is the page's own address, or
   the published one when running locally (`gameUrl()`).
-- The frog has 3 faces (`rabbitFace()`, `data-face` on `#rabbit`): normal; a joyful "wheee" for a
-  moment after a bell pushes it up (`frog-boost.png`: happy closed eyes, big smile, arms out),
-  leaving a trail of golden echoes behind (`leaveTrail()`; in free fall, pale "wind" echoes too); a little desperate, mouth wide, eyes up and
-  hands raised, when falling with no bell left within reach (`frog-fall.png`, see `canReachABell()`).
+- The frog is vector art (`frog.js`): Bernard's own big-headed design redrawn as smooth SVG
+  shapes in the scenery's language (cream belly so the bell's gold stays the only warm yellow,
+  and a soft deep-green outline baked into every pose -- a dilated silhouette copy behind the
+  art, built once, no per-frame filter -- so the green body never melts into the forest), in
+  the same 5% box the old sprite had, so gameplay is unchanged. The pose
+  system is his: idle breathing and blinking on the ground (front paws planted in front of the
+  body, like a sitting frog), three-quarter side jumps that follow vertical speed and flip with
+  the last direction steered (`jump-up` / `jump-apex` / `jump-down`, same head as idle), a joyful
+  closed-eyes `boost` for a moment after a bell pushes it up -- from combo ×2 the boost
+  face turns wide-eyed with excitement instead, intensifying with the counter (×2 it is
+  born, ×4 happy brows, ×6 golden sparkles at the launch cap, eased continuously between
+  stages; a broken combo returns to the plain boost face) -- (leaving golden echoes behind,
+  `leaveTrail()`; in free fall, pale "wind" echoes too), a scared wide-eyed flailing `fall` when
+  no bell is left within reach (see `canReachABell()`), and a `reach` — gritted teeth, anime
+  sweat drop growing with the effort — when a bell sits just out of reach near the apex.
+  Poses crossfade and squash/stretch continuously with the physics instead of swapping frames
+  (the crossfade is asymmetric -- incoming pose rises fast, outgoing holds then fades, combo
+  stages stack cumulatively -- so the composite stays opaque and the background never leaks
+  through the body mid-transition, which read as a colour flicker; blinking is eyelids over
+  the idle pose for the same reason);
+  `prefers-reduced-motion` stills the decoration (and hides the combo sparkles). The share
+  card and favicon carry the same baked outline; the echo masks keep the plain silhouette,
+  being glows. The old sprite PNGs are no longer used
+  (kept in the repo for now); the favicon is the new frog (`assets/images/frog.svg`).
 - HUD: height and bells in small frosted chips; a round sound button. On a dark sky the chips
   turn into dark glass (`#container.night`, set by `render()`).
 - UI sizes use `--u` (about 1% of the game height, capped by the width on tall phones), so the

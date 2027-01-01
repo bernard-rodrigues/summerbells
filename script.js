@@ -79,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
         x: startX,                        // Rabbit horizontal center (% of width)
         y: 0,                             // Rabbit bottom (% of height above the ground)
         direction: 0,                     // -1 moving left, 1 moving right, 0 still
+        lastFacing: 0,                    // Most recent horizontal direction in the air (-1 or 1; 0 on ground)
         isJumping: false,
         jumpElapsed: 0,                   // Time since the current jump (or boost) started (ms)
         jumpStartY: 0,                    // Height where the current jump started
@@ -107,6 +108,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const container = document.getElementById('container');
     const world = document.getElementById('world');
     const rabbitEl = document.getElementById('rabbit');
+    const frog = createFrog(rabbitEl);    // Vector frog (frog.js): poses crossfade/squash, no sprite swaps
+    const frogReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const bellsScore = document.getElementById('bells-score');
     const heightScore = document.getElementById('height-score');
     const comboScore = document.getElementById('combo-score');
@@ -887,10 +890,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    // Faces of the rabbit (sprites in assets/images), preloaded so the first swap doesn't flicker
-    const FACES = ['boost', 'fall'];
-    FACES.forEach(face => { new Image().src = `./assets/images/frog-${face}.png`; });
-    const boostFaceTime = 450;            // ms of the "wow" face after touching a bell
+    // Frog poses (frog.js). The state logic is Bernard's pose system: idle
+    // breathing on the ground, side jumps following vertical speed, a joyful
+    // boost, a scared flailing fall, and reaching for a bell just out of reach.
+    const boostFaceTime = 450;            // ms of the joyful boost pose after touching a bell
+    const apexVelocityThreshold = 0.055;  // |vy| below this shows the floating apex pose
+    const reachMaxGap = 13;               // Max vertical gap (%) above frog top to trigger reach
+    const reachMaxMiss = 11;              // Max shortfall (%) below a bell's bottom that counts as near miss
+    const reachSideMargin = 8;            // Extra horizontal tolerance (% of width) around a bell above
+    const reachVelocityMax = 0.14;        // Starts reaching as the frog nears the peak from below...
+    const reachVelocityMin = -0.085;      // ...and returns to jump-down shortly after passing it
 
     // Trails that show the speed: echoes of the frog left behind, fading out.
     //   - boost: golden echoes right after a bell pushes the frog up (stronger at first),
@@ -912,6 +921,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 0.6 * (1 - state.jumpElapsed / trailTime) + 0.25
             : clamp(speed / baseBoostSpeed, 0.15, 1) * 0.7;
         const echo = document.createElement('div');
+        const flip = falling ? 1 : (state.lastFacing < 0 ? -1 : 1);
         const inCombo = boosting && state.combo >= 2;
         echo.className = boosting ? (inCombo ? 'frog-echo combo' : 'frog-echo') : 'frog-echo falling';
         if (inCombo) {
@@ -923,18 +933,53 @@ document.addEventListener('DOMContentLoaded', () => {
         echo.style.bottom = `${state.y}%`;
         world.appendChild(echo);
         echo.animate([
-            { opacity: strength, transform: 'translateX(-50%) scale(1)' },
-            { opacity: 0, transform: 'translateX(-50%) scale(0.75)' },
+            { opacity: strength, transform: `translateX(-50%) scaleX(${flip}) scale(1)` },
+            { opacity: 0, transform: `translateX(-50%) scaleX(${flip}) scale(0.75)` },
         ], { duration: 360, easing: 'ease-out' }).onfinish = () => echo.remove();
     };
 
-    /** normal; boost: mouth open, just pushed up by a bell; fall: a bit desperate, no bell left to catch */
+    /**
+     * True when the frog approaches a bell from below with insufficient impulse
+     * to reach it: the reaching pose (effort face, sweat drop) around the apex.
+     * Also returns how hard it is stretching, 0..1, for the sweat drop.
+     */
+    const reachStretch = (velocity) => {
+        if (velocity > reachVelocityMax || velocity < reachVelocityMin) return 0;
+        const apexY = state.jumpStartY + (state.jumpVelocity * state.jumpVelocity) / (2 * gravity);
+        const maxFrogTop = apexY + rabbitSize;
+        const frogTop = state.y + rabbitSize;
+        const halfWidths = (rabbitSize + bellSize) / 2 * heightPerWidth;
+        let best = 0;
+        for (const bell of bells) {
+            if (bell.flight) continue;
+            const gap = bell.y - frogTop;
+            if (gap <= 0 || gap > reachMaxGap) continue;
+            const shortfall = bell.y - maxFrogTop;
+            if (shortfall <= 0 || shortfall > reachMaxMiss) continue;
+            if (Math.abs(state.x - bell.x) > halfWidths + reachSideMargin) continue;
+            // Stretch peaks as the frog nears its apex under the bell
+            best = Math.max(best, 1 - Math.abs(velocity) / reachVelocityMax);
+        }
+        return best;
+    };
+
+    /** Current frog pose: idle | boost | combo | fall | reach | jump-up | jump-apex | jump-down */
     const rabbitFace = (now) => {
-        if (!state.isJumping) return 'normal';
+        if (!state.isJumping) return 'idle';
+        const velocity = state.jumpVelocity - gravity * state.jumpElapsed;
+        // In a combo (x2+) the frog climbs wide-eyed with excitement,
+        // intensifying with the counter (frog.js); a lone bell (x1) keeps
+        // the closed-eyes boost face. Near the apex a bell just out of
+        // reach still wins the face -- effort is the more useful signal
+        if (state.combo >= 2 && fromBellBoost() && velocity > 0 &&
+            !(state.jumpElapsed >= boostFaceTime && reachStretch(velocity) > 0))
+            return 'combo';
         if (fromBellBoost() && state.jumpElapsed < boostFaceTime) return 'boost';
-        const falling = state.jumpVelocity - gravity * state.jumpElapsed < 0;
-        if (falling && state.bellsTouched > 0 && !canReachABell(now)) return 'fall';
-        return 'normal';
+        if (velocity < 0 && state.bellsTouched > 0 && !canReachABell(now)) return 'fall';
+        if (reachStretch(velocity) > 0) return 'reach';
+        if (velocity > apexVelocityThreshold) return 'jump-up';
+        if (velocity < -apexVelocityThreshold) return 'jump-down';
+        return 'jump-apex';
     };
 
     /** Axis-aligned box collision between the rabbit and a bell */
@@ -1098,7 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Reset the rabbit and the scores (it stays where it landed: the next try starts from there)
         Object.assign(state, {
-            y: 0, direction: 0, isJumping: false,
+            y: 0, direction: 0, lastFacing: 0, isJumping: false,
             jumpElapsed: 0, jumpStartY: 0, jumpVelocity: 0,
             bellsPoints: 0, bellsTouched: 0, rescuesUsed: 0,
             maxHeight: 0, combo: 0, maxCombo: 0,
@@ -1111,6 +1156,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const startJump = () => {
         if (state.isJumping) return;
         state.isJumping = true;
+        state.lastFacing = inputDirection() || 1;
         state.jumpElapsed = 0;
         state.jumpStartY = 0;
         state.jumpVelocity = jumpSpeed;
@@ -1121,6 +1167,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const land = () => {
         state.y = 0;
         state.direction = 0;
+        state.lastFacing = 0;
         state.isJumping = false;
         rescueOfferedThisFall = false;
     };
@@ -1137,6 +1184,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const direction = inputDirection();
         state.x = clamp(state.x + direction * move, 0, 100);
         state.direction = direction;
+        if (direction !== 0) state.lastFacing = direction;
 
         // --- Vertical movement (projectile motion since the jump/boost started) ---
         state.jumpElapsed += dt;
@@ -1195,12 +1243,22 @@ document.addEventListener('DOMContentLoaded', () => {
         updateBellClouds(cameraY);                        // Combo counter stays up; clouds point down if needed
         updateSparks(now, cameraY);                       // No-op unless a bell was just touched
         if (rabbitEl.dataset.face !== face) rabbitEl.dataset.face = face;
+        const velocity = state.isJumping ? state.jumpVelocity - gravity * state.jumpElapsed : 0;
+        frog.update(face, {
+            now, velocity,
+            stretch: face === 'reach' ? Math.max(0.35, reachStretch(velocity)) : 1,
+            combo: state.combo,
+            reducedMotion: frogReducedMotion,
+        });
         leaveTrail(now, face);
         rabbitEl.style.left = `${state.x}%`;
         rabbitEl.style.bottom = `${state.y}%`;
-        rabbitEl.style.transform = state.direction === 0
+        // Front poses (idle/fall/reach) never flip; side poses keep the most
+        // recent direction, with a small tilt while steering that way
+        const frontPose = face === 'idle' || face === 'fall' || face === 'reach';
+        rabbitEl.style.transform = frontPose
             ? 'translateX(-50%)'
-            : `translateX(-50%) rotate(${state.direction * 15}deg)`;
+            : `translateX(-50%) scaleX(${state.lastFacing < 0 ? -1 : 1}) rotate(${state.direction === 0 ? 0 : 6}deg)`;
 
         // Title fades out as the rabbit goes up (but stands perfectly still
         // through the opening and its reveal: see the Opening section)
@@ -1358,9 +1416,6 @@ document.addEventListener('DOMContentLoaded', () => {
             ]))
             : Promise.resolve();
         const images = Promise.all([
-            './assets/images/frog.png',
-            './assets/images/frog-boost.png',
-            './assets/images/frog-fall.png',
             './assets/images/bell.png',
         ].map((src) => settle(new Promise((resolve) => {
             const image = new Image();
