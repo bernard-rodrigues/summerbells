@@ -279,5 +279,13 @@ As the frog climbs:
 - Horizontal speed is defined in % of container height per millisecond, so movement feels the
   same on any screen shape and refresh rate (60 Hz, 120 Hz...).
 - Scrolling, zoom, text selection and the long-press menu are disabled inside the game.
+  The zoom defence is layered, because iOS Safari ignores `maximum-scale`/`user-scalable`
+  (since iOS 10, for accessibility) and a fast double tap on the bottom controls used to
+  trigger its double-tap zoom on iPhone: `touch-action: none` covers the whole game tree
+  (not just `<body>`), and `script.js` cancels the touch defaults outside real buttons,
+  plus `dblclick` and Safari's `gesture*` pinch events. Game input uses pointer events,
+  so none of this delays a hop, and mute/share/rescue clicks are exempt from the touch
+  cancelling. The viewport meta still carries `maximum-scale=1, user-scalable=no` as a
+  signal for browsers/webviews that honour it.
 
 <!-- Pages deploy trigger: 2026-12-30 -->
